@@ -32,6 +32,16 @@ def _can_manager_view(manager: User, target: User) -> bool:
     return False
 
 
+def list_user_directory(db: Session) -> list[User]:
+    stmt = (
+        select(User)
+        .options(selectinload(User.department))
+        .where(User.is_active.is_(True))
+        .order_by(User.full_name.asc())
+    )
+    return list(db.execute(stmt).scalars())
+
+
 def list_users(
     db: Session,
     current_user: User,

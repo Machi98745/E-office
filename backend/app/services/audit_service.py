@@ -5,7 +5,7 @@ from typing import Any
 from uuid import UUID
 
 from sqlalchemy import func, select
-from sqlalchemy.orm import Session
+from sqlalchemy.orm import Session, selectinload
 
 from app.models.audit_log import AuditLog
 
@@ -102,7 +102,7 @@ def list_audit_logs(
         filters.append(AuditLog.entity_type == entity_type.strip().lower())
 
     count_stmt = select(func.count(AuditLog.id))
-    query_stmt = select(AuditLog)
+    query_stmt = select(AuditLog).options(selectinload(AuditLog.actor))
     if filters:
         count_stmt = count_stmt.where(*filters)
         query_stmt = query_stmt.where(*filters)

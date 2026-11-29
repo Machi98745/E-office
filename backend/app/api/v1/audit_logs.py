@@ -31,7 +31,23 @@ def get_audit_logs(
         offset=offset,
     )
     return AuditLogListResponse(
-        items=[AuditLogResponse.model_validate(item) for item in items],
+        items=[
+            AuditLogResponse(
+                id=item.id,
+                actor_id=item.actor_id,
+                actor_name=item.actor.full_name if item.actor else None,
+                actor_email=item.actor.email if item.actor else None,
+                action=item.action,
+                entity_type=item.entity_type,
+                entity_id=item.entity_id,
+                old_values=item.old_values,
+                new_values=item.new_values,
+                ip_address=item.ip_address,
+                user_agent=item.user_agent,
+                created_at=item.created_at,
+            )
+            for item in items
+        ],
         total=total,
         limit=limit,
         offset=offset,

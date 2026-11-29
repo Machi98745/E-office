@@ -25,7 +25,7 @@ class Settings(BaseSettings):
     REFRESH_TOKEN_EXPIRE_DAYS: int = 7
 
     # CORS (comma-separated origins)
-    CORS_ORIGINS: str = "http://localhost:5173,http://localhost:8080"
+    CORS_ORIGINS: str = "http://localhost:5173,http://localhost:3080"
 
     # Optional Supabase Cloud configuration
     SUPABASE_URL: str | None = None

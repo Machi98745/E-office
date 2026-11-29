@@ -277,7 +277,7 @@ e-office-system/
 - `JWT_ALGORITHM=HS256`
 - `ACCESS_TOKEN_EXPIRE_MINUTES=30`
 - `REFRESH_TOKEN_EXPIRE_DAYS=7`
-- `CORS_ORIGINS=http://localhost:5173,http://localhost:8080`
+- `CORS_ORIGINS=http://localhost:5173,http://localhost:3080`
 - `SUPABASE_URL=` (optional, for Supabase Cloud mode)
 - `SUPABASE_ANON_KEY=` (optional)
 - `SUPABASE_SERVICE_ROLE_KEY=` (optional)

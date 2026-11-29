@@ -10,6 +10,8 @@ class AuditLogResponse(BaseModel):
 
     id: UUID
     actor_id: UUID | None = None
+    actor_name: str | None = None
+    actor_email: str | None = None
     action: str
     entity_type: str
     entity_id: UUID | None = None

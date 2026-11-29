@@ -1,292 +1,371 @@
-import { useEffect, useState } from "react";
+import { useCallback, useEffect, useState } from "react";
+import { useNavigate } from "react-router-dom";
+import {
+  AlertCircle,
+  ArrowRight,
+  Building2,
+  CalendarClock,
+  DoorOpen,
+  FileText,
+  ShieldCheck,
+  Users,
+} from "lucide-react";
 
 import {
   apiClient,
   type AuditLogItem,
-  type Department,
-  type HealthResponse,
-  type User,
+  type DashboardSummary,
 } from "../api/client";
-import { Layout, type SectionKey } from "../components/Layout";
+import { Layout } from "../components/Layout";
+import { KpiSkeleton } from "../components/ui/Skeleton";
+import { getAuditActionTone, RoleBadge, StatusBadge } from "../components/ui/StatusBadge";
+import { useToast } from "../components/ui/ToastProvider";
 import { useAuth } from "../context/AuthContext";
-
-const MODULE_CARDS = [
-  {
-    key: "users" as SectionKey,
-    title: "1. ผู้ใช้และสิทธิ์ (Users & RBAC)",
-    status: "พร้อมใช้งาน (Phase 1)",
-    ready: true,
-    description: "จัดการบัญชีผู้ใช้ แผนก และสิทธิ์การเข้าถึงระดับ Admin / Manager / Staff",
-  },
-  {
-    key: "documents" as SectionKey,
-    title: "2. รับ-ส่งเอกสาร (Documents)",
-    status: "กำหนดพัฒนา Phase 2",
-    ready: false,
-    description: "ออกเลขที่เอกสารอัตโนมัติ (IN/OUT/INT-YYYY-NNNN) และติดตามผู้รับเอกสาร",
-  },
-  {
-    key: "leaves" as SectionKey,
-    title: "3. ยื่นใบลาและอนุมัติ (Leave)",
-    status: "กำหนดพัฒนา Phase 3",
-    ready: false,
-    description: "ยื่นคำขอลาออนไลน์ คำนวณวันลาคงเหลือ และอนุมัติตามสายบังคับบัญชา",
-  },
-  {
-    key: "rooms" as SectionKey,
-    title: "4. จองห้องประชุม (Meeting Rooms)",
-    status: "กำหนดพัฒนา Phase 4",
-    ready: false,
-    description: "จองห้องประชุมพร้อมระบบป้องกันเวลาชนกันระดับฐานข้อมูล (btree_gist)",
-  },
-];
 
 export function DashboardPage() {
   const { user } = useAuth();
-  const [activeSection, setActiveSection] = useState<SectionKey>("overview");
-  const [health, setHealth] = useState<HealthResponse | null>(null);
-  const [departments, setDepartments] = useState<Department[]>([]);
-  const [users, setUsers] = useState<User[]>([]);
-  const [auditLogs, setAuditLogs] = useState<AuditLogItem[]>([]);
-  const [auditTotal, setAuditTotal] = useState(0);
-  const [loadError, setLoadError] = useState<string | null>(null);
+  const navigate = useNavigate();
+  const toast = useToast();
 
-  useEffect(() => {
-    if (!user) return;
-    let cancelled = false;
+  const [summary, setSummary] = useState<DashboardSummary | null>(null);
+  const [recentLogs, setRecentLogs] = useState<AuditLogItem[]>([]);
+  const [isLoading, setIsLoading] = useState(true);
+  const [isRefreshing, setIsRefreshing] = useState(false);
+  const [error, setError] = useState<string | null>(null);
 
-    async function loadDashboardData() {
-      setLoadError(null);
+  const loadSummary = useCallback(
+    async (manual = false) => {
+      if (!user) return;
+      if (manual) setIsRefreshing(true);
+      setError(null);
       try {
-        const [healthRes, deptRes] = await Promise.all([
-          apiClient.getHealth(),
-          apiClient.getDepartments(),
-        ]);
-        if (cancelled) return;
-        setHealth(healthRes);
-        setDepartments(deptRes);
-
-        if (user && (user.role === "ADMIN" || user.role === "MANAGER")) {
-          const userList = await apiClient.getUsers();
-          if (!cancelled) setUsers(userList);
+        const sumRes = await apiClient.getDashboardSummary();
+        setSummary(sumRes);
+        if (user.role === "ADMIN") {
+          const logsRes = await apiClient.getAuditLogs({ limit: 6, offset: 0 });
+          setRecentLogs(logsRes.items);
+        } else {
+          setRecentLogs([]);
         }
-
-        if (user && user.role === "ADMIN") {
-          const auditRes = await apiClient.getAuditLogs(15, 0);
-          if (!cancelled) {
-            setAuditLogs(auditRes.items);
-            setAuditTotal(auditRes.total);
-          }
+        if (manual) {
+          toast.success("อัปเดตข้อมูลล่าสุดแล้ว");
         }
       } catch (err) {
-        if (!cancelled) {
-          setLoadError(err instanceof Error ? err.message : "โหลดข้อมูลไม่สำเร็จ");
-        }
+        const msg = err instanceof Error ? err.message : "โหลดข้อมูลสรุปไม่สำเร็จ";
+        setError(msg);
+        if (manual) toast.error("รีเฟรชไม่สำเร็จ", msg);
+      } finally {
+        setIsLoading(false);
+        setIsRefreshing(false);
       }
-    }
+    },
+    [user, toast],
+  );
 
-    void loadDashboardData();
-    return () => {
-      cancelled = true;
-    };
-  }, [user]);
+  useEffect(() => {
+    setIsLoading(true);
+    void loadSummary(false);
+  }, [loadSummary]);
 
-  if (!user) {
-    return null;
-  }
+  if (!user) return null;
+
+  const moduleLinks = [
+    {
+      to: "/documents",
+      icon: FileText,
+      title: "รับ-ส่งเอกสาร (Documents)",
+      badge: `${summary?.documents_count ?? 0} เอกสาร`,
+      tone: "accent" as const,
+      desc: "ออกเลขที่เอกสารอัตโนมัติ (IN/OUT/INT) ส่งต่อ และติดตามการรับทราบ",
+    },
+    {
+      to: "/leaves",
+      icon: CalendarClock,
+      title: "ยื่นใบลาและอนุมัติ (Leave)",
+      badge: `${summary?.pending_leaves_count ?? 0} รออนุมัติ`,
+      tone: (summary?.pending_leaves_count ?? 0) > 0 ? ("pending" as const) : ("approved" as const),
+      desc: "ตรวจโควตาวันลา ยื่นใบลาออนไลน์ และอนุมัติตามสายบังคับบัญชา",
+    },
+    {
+      to: "/rooms",
+      icon: DoorOpen,
+      title: "จองห้องประชุม (Rooms)",
+      badge: `${summary?.upcoming_bookings_count ?? 0} รายการจอง`,
+      tone: "approved" as const,
+      desc: "เลือกห้องประชุม ตรวจสอบตารางว่าง และป้องกันเวลาชนกันระดับฐานข้อมูล",
+    },
+    {
+      to: "/departments",
+      icon: Building2,
+      title: "แผนกและหน่วยงาน",
+      badge: `${summary?.departments_count ?? 0} แผนก`,
+      tone: "neutral" as const,
+      desc: "โครงสร้างแผนกในองค์กรที่เชื่อมโยงกับผู้ใช้และเอกสาร",
+    },
+  ];
 
   return (
-    <Layout activeSection={activeSection} onSelectSection={setActiveSection}>
-      {loadError && <div className="alert-error">{loadError}</div>}
+    <Layout onRefresh={() => void loadSummary(true)} isRefreshing={isRefreshing}>
+      <div className="stack-lg">
+        {error && (
+          <div className="alert-banner error" role="alert">
+            <AlertCircle size={17} />
+            <span>{error}</span>
+          </div>
+        )}
 
-      {activeSection === "overview" && (
-        <div className="stack">
-          <section className="card profile-banner">
-            <div>
-              <h2>ยินดีต้อนรับ, {user.full_name}</h2>
-              <p className="muted">
-                อีเมล: {user.email} • แผนก:{" "}
-                {user.department ? `${user.department.code} (${user.department.name})` : "-"}
-              </p>
-            </div>
-            <div className="status-group">
-              <span className={`role-badge role-${user.role.toLowerCase()}`}>{user.role}</span>
-              <span className={`status-pill ${health?.database === "connected" ? "ok" : "warn"}`}>
-                API/DB: {health ? `${health.status} (${health.database})` : "checking..."}
-              </span>
-            </div>
-          </section>
-
-          <section className="stats-grid">
-            <div className="card stat-card">
-              <div className="stat-label">จำนวนแผนกในระบบ</div>
-              <div className="stat-value">{departments.length}</div>
-            </div>
-            {(user.role === "ADMIN" || user.role === "MANAGER") && (
-              <div className="card stat-card">
-                <div className="stat-label">ผู้ใช้ในขอบเขตสิทธิ์</div>
-                <div className="stat-value">{users.length}</div>
-              </div>
-            )}
-            {user.role === "ADMIN" && (
-              <div className="card stat-card">
-                <div className="stat-label">บันทึก Audit Log ทั้งหมด</div>
-                <div className="stat-value">{auditTotal}</div>
-              </div>
-            )}
-          </section>
-
-          <section>
-            <h3 className="section-heading">โมดูลหลักของระบบ e-Office</h3>
-            <div className="modules-grid">
-              {MODULE_CARDS.map((mod) => {
-                const canOpen =
-                  mod.key !== "users" || user.role === "ADMIN" || user.role === "MANAGER";
-                return (
-                  <article key={mod.key} className="card module-card">
-                    <div className="module-header">
-                      <h4>{mod.title}</h4>
-                      <span className={`status-pill ${mod.ready ? "ok" : "muted-pill"}`}>
-                        {mod.status}
-                      </span>
-                    </div>
-                    <p className="muted">{mod.description}</p>
-                    {canOpen && (
-                      <button
-                        type="button"
-                        className="btn btn-secondary"
-                        onClick={() => setActiveSection(mod.key)}
-                      >
-                        เปิดดูรายละเอียด
-                      </button>
-                    )}
-                  </article>
-                );
-              })}
-
-              {user.role === "ADMIN" && (
-                <article className="card module-card">
-                  <div className="module-header">
-                    <h4>5. ประวัติการทำงาน (Audit Log)</h4>
-                    <span className="status-pill ok">พร้อมใช้งาน (Admin)</span>
-                  </div>
-                  <p className="muted">
-                    ตรวจสอบบันทึกการเข้าสู่ระบบ การสร้าง/แก้ไขผู้ใช้ และกิจกรรมสำคัญทั้งหมด
-                  </p>
-                  <button
-                    type="button"
-                    className="btn btn-secondary"
-                    onClick={() => setActiveSection("audit")}
-                  >
-                    เปิดดู Audit Log
-                  </button>
-                </article>
+        <section className="surface-card welcome-card">
+          <div className="welcome-copy">
+            <div className="welcome-eyebrow">
+              <RoleBadge role={user.role} />
+              {user.department && (
+                <span className="dept-chip">
+                  {user.department.code} — {user.department.name}
+                </span>
               )}
             </div>
+            <h2 className="welcome-title">สวัสดี, {user.full_name}</h2>
+            <p className="card-subtitle">
+              บัญชี {user.email} • ทุกโมดูลเชื่อมต่อและบันทึกข้อมูลลงฐานข้อมูล PostgreSQL จริง
+            </p>
+          </div>
+          <div className="welcome-actions">
+            <button
+              type="button"
+              className="btn btn-primary"
+              onClick={() => navigate("/documents")}
+            >
+              <FileText size={16} />
+              <span>จัดการเอกสาร</span>
+            </button>
+            <button
+              type="button"
+              className="btn btn-secondary"
+              onClick={() => navigate("/leaves")}
+            >
+              <CalendarClock size={16} />
+              <span>ยื่น/ตรวจใบลา</span>
+            </button>
+            <button
+              type="button"
+              className="btn btn-secondary"
+              onClick={() => navigate("/rooms")}
+            >
+              <DoorOpen size={16} />
+              <span>จองห้องประชุม</span>
+            </button>
+          </div>
+        </section>
+
+        {isLoading ? (
+          <KpiSkeleton count={4} />
+        ) : (
+          <section className="kpi-grid" aria-label="ตัวเลขสำคัญของระบบ">
+            <article className="surface-card kpi-card clickable-card" onClick={() => navigate("/documents")}>
+              <div className="kpi-top">
+                <span className="kpi-label">เอกสารในระบบ</span>
+                <span className="kpi-icon accent">
+                  <FileText size={18} />
+                </span>
+              </div>
+              <div className="kpi-value">{summary?.documents_count ?? 0}</div>
+              <div className="kpi-foot">ออกเลขที่อัตโนมัติครบ IN / OUT / INT</div>
+            </article>
+
+            <article className="surface-card kpi-card clickable-card" onClick={() => navigate("/leaves")}>
+              <div className="kpi-top">
+                <span className="kpi-label">ใบลารออนุมัติ</span>
+                <span className="kpi-icon pending">
+                  <CalendarClock size={18} />
+                </span>
+              </div>
+              <div className="kpi-value">{summary?.pending_leaves_count ?? 0}</div>
+              <div className="kpi-foot">ใบลาของฉันทั้งหมด {summary?.my_leaves_count ?? 0} รายการ</div>
+            </article>
+
+            <article className="surface-card kpi-card clickable-card" onClick={() => navigate("/rooms")}>
+              <div className="kpi-top">
+                <span className="kpi-label">การจองห้องประชุม</span>
+                <span className="kpi-icon approved">
+                  <DoorOpen size={18} />
+                </span>
+              </div>
+              <div className="kpi-value">{summary?.upcoming_bookings_count ?? 0}</div>
+              <div className="kpi-foot">ห้องประชุมพร้อมใช้งาน {summary?.active_rooms_count ?? 0} ห้อง</div>
+            </article>
+
+            {user.role === "ADMIN" ? (
+              <article className="surface-card kpi-card clickable-card" onClick={() => navigate("/audit-logs")}>
+                <div className="kpi-top">
+                  <span className="kpi-label">บันทึก Audit Log</span>
+                  <span className="kpi-icon neutral">
+                    <ShieldCheck size={18} />
+                  </span>
+                </div>
+                <div className="kpi-value">{summary?.audit_logs_count ?? 0}</div>
+                <div className="kpi-foot">ผู้ใช้ใช้งานอยู่ {summary?.active_users_count ?? 0} / {summary?.users_count ?? 0} คน</div>
+              </article>
+            ) : (
+              <article
+                className="surface-card kpi-card clickable-card"
+                onClick={() => navigate(user.role === "MANAGER" ? "/users" : "/departments")}
+              >
+                <div className="kpi-top">
+                  <span className="kpi-label">
+                    {user.role === "MANAGER" ? "สมาชิกในทีม/แผนก" : "แผนกในองค์กร"}
+                  </span>
+                  <span className="kpi-icon neutral">
+                    {user.role === "MANAGER" ? <Users size={18} /> : <Building2 size={18} />}
+                  </span>
+                </div>
+                <div className="kpi-value">
+                  {user.role === "MANAGER"
+                    ? (summary?.users_count ?? 0)
+                    : (summary?.departments_count ?? 0)}
+                </div>
+                <div className="kpi-foot">
+                  {user.role === "MANAGER"
+                    ? `ใช้งานอยู่ ${summary?.active_users_count ?? 0} บัญชี`
+                    : "โครงสร้างแผนกทั้งหมดในระบบ"}
+                </div>
+              </article>
+            )}
           </section>
-        </div>
-      )}
+        )}
 
-      {activeSection === "users" && (
-        <section className="card">
-          <div className="section-header">
-            <div>
-              <h2>รายชื่อผู้ใช้ในขอบเขตสิทธิ์ ({users.length})</h2>
-              <p className="muted">
-                {user.role === "ADMIN"
-                  ? "Admin สามารถมองเห็นผู้ใช้ทุกแผนกในระบบ"
-                  : "Manager สามารถมองเห็นสมาชิกในแผนกและลูกน้องภายใต้การดูแล"}
-              </p>
+        <section className="stack-md">
+          <div className="section-heading-row">
+            <h3 className="section-heading">โมดูลการทำงานทั้งหมด</h3>
+            <span className="muted-sm">ทุกหน้าบันทึกและอ่านข้อมูลจากฐานข้อมูลจริง</span>
+          </div>
+          <div className="modules-grid">
+            {moduleLinks.map((mod) => {
+              const Icon = mod.icon;
+              return (
+                <article key={mod.to} className="surface-card module-card">
+                  <div className="module-card-top">
+                    <span className="module-icon-box">
+                      <Icon size={19} />
+                    </span>
+                    <StatusBadge label={mod.badge} tone={mod.tone} />
+                  </div>
+                  <h4 className="module-title">{mod.title}</h4>
+                  <p className="module-desc">{mod.desc}</p>
+                  <div className="module-card-foot">
+                    <button
+                      type="button"
+                      className="btn-link"
+                      onClick={() => navigate(mod.to)}
+                    >
+                      <span>เปิดใช้งาน</span>
+                      <ArrowRight size={15} />
+                    </button>
+                  </div>
+                </article>
+              );
+            })}
+
+            {(user.role === "ADMIN" || user.role === "MANAGER") && (
+              <article className="surface-card module-card">
+                <div className="module-card-top">
+                  <span className="module-icon-box">
+                    <Users size={19} />
+                  </span>
+                  <StatusBadge label={`${summary?.users_count ?? 0} ผู้ใช้`} tone="approved" />
+                </div>
+                <h4 className="module-title">ผู้ใช้และสิทธิ์ (Users & RBAC)</h4>
+                <p className="module-desc">จัดการบัญชีองค์กร แบ่งสิทธิ์ Admin / Manager / Staff</p>
+                <div className="module-card-foot">
+                  <button type="button" className="btn-link" onClick={() => navigate("/users")}>
+                    <span>เปิดใช้งาน</span>
+                    <ArrowRight size={15} />
+                  </button>
+                </div>
+              </article>
+            )}
+
+            {user.role === "ADMIN" && (
+              <article className="surface-card module-card">
+                <div className="module-card-top">
+                  <span className="module-icon-box">
+                    <ShieldCheck size={19} />
+                  </span>
+                  <StatusBadge label="Admin Only" tone="approved" />
+                </div>
+                <h4 className="module-title">ประวัติการทำงาน (Audit Log)</h4>
+                <p className="module-desc">
+                  ตรวจสอบประวัติการเข้าสู่ระบบ สร้างเอกสาร อนุมัติใบลา และจองห้องประชุม
+                </p>
+                <div className="module-card-foot">
+                  <button
+                    type="button"
+                    className="btn-link"
+                    onClick={() => navigate("/audit-logs")}
+                  >
+                    <span>เปิดดู Audit Log</span>
+                    <ArrowRight size={15} />
+                  </button>
+                </div>
+              </article>
+            )}
+          </div>
+        </section>
+
+        {user.role === "ADMIN" && recentLogs.length > 0 && (
+          <section className="surface-card">
+            <div className="section-bar compact">
+              <div>
+                <h3 className="card-title">กิจกรรมล่าสุดในระบบ</h3>
+                <p className="card-subtitle">บันทึกล่าสุดจากฐานข้อมูลจริง</p>
+              </div>
+              <button
+                type="button"
+                className="btn btn-secondary btn-sm"
+                onClick={() => navigate("/audit-logs")}
+              >
+                ดูทั้งหมด ({summary?.audit_logs_count ?? recentLogs.length})
+              </button>
             </div>
-          </div>
 
-          <div className="table-wrap">
-            <table className="data-table">
-              <thead>
-                <tr>
-                  <th>ชื่อ-นามสกุล</th>
-                  <th>อีเมล</th>
-                  <th>สิทธิ์</th>
-                  <th>แผนก</th>
-                  <th>สถานะ</th>
-                </tr>
-              </thead>
-              <tbody>
-                {users.map((u) => (
-                  <tr key={u.id}>
-                    <td>{u.full_name}</td>
-                    <td>{u.email}</td>
-                    <td>
-                      <span className={`role-badge role-${u.role.toLowerCase()}`}>{u.role}</span>
-                    </td>
-                    <td>{u.department ? `${u.department.code} — ${u.department.name}` : "-"}</td>
-                    <td>{u.is_active ? "ใช้งานอยู่" : "ระงับการใช้งาน"}</td>
+            <div className="table-wrap">
+              <table className="data-table">
+                <thead>
+                  <tr>
+                    <th>เวลา</th>
+                    <th>ผู้ทำรายการ</th>
+                    <th>Action</th>
+                    <th>Entity</th>
+                    <th>IP</th>
                   </tr>
-                ))}
-              </tbody>
-            </table>
-          </div>
-        </section>
-      )}
-
-      {activeSection === "audit" && user.role === "ADMIN" && (
-        <section className="card">
-          <div className="section-header">
-            <div>
-              <h2>ประวัติการทำงานระบบ (Audit Logs)</h2>
-              <p className="muted">แสดงรายการล่าสุด 15 รายการจากทั้งหมด {auditTotal} รายการ</p>
+                </thead>
+                <tbody>
+                  {recentLogs.map((log) => (
+                    <tr key={log.id}>
+                      <td className="nowrap muted">
+                        {new Date(log.created_at).toLocaleString("th-TH", {
+                          dateStyle: "short",
+                          timeStyle: "medium",
+                        })}
+                      </td>
+                      <td>
+                        <div className="cell-primary">{log.actor_name ?? "ระบบ"}</div>
+                        {log.actor_email && <div className="cell-secondary">{log.actor_email}</div>}
+                      </td>
+                      <td>
+                        <StatusBadge label={log.action} tone={getAuditActionTone(log.action)} />
+                      </td>
+                      <td>
+                        <code className="code-pill">{log.entity_type}</code>
+                      </td>
+                      <td className="muted nowrap">{log.ip_address ?? "—"}</td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
             </div>
-          </div>
-
-          <div className="table-wrap">
-            <table className="data-table">
-              <thead>
-                <tr>
-                  <th>เวลา</th>
-                  <th>Action</th>
-                  <th>Entity</th>
-                  <th>IP</th>
-                </tr>
-              </thead>
-              <tbody>
-                {auditLogs.map((log) => (
-                  <tr key={log.id}>
-                    <td>{new Date(log.created_at).toLocaleString("th-TH")}</td>
-                    <td>
-                      <code>{log.action}</code>
-                    </td>
-                    <td>{log.entity_type}</td>
-                    <td>{log.ip_address ?? "-"}</td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-          </div>
-        </section>
-      )}
-
-      {(activeSection === "documents" ||
-        activeSection === "leaves" ||
-        activeSection === "rooms") && (
-        <section className="card placeholder-card">
-          <h2>
-            {activeSection === "documents" && "ระบบรับ-ส่งเอกสาร (Documents)"}
-            {activeSection === "leaves" && "ระบบยื่นใบลาและอนุมัติ (Leave Requests)"}
-            {activeSection === "rooms" && "ระบบจองห้องประชุม (Meeting Rooms)"}
-          </h2>
-          <p className="muted">
-            โครงสร้างฐานข้อมูลและโมเดลของโมดูลนี้พร้อมแล้วใน Phase 1 ส่วน API และหน้าจอจัดการจะเปิดใช้งานใน
-            Phase ถัดไปตามแผนใน ARCHITECTURE.md
-          </p>
-          <button
-            type="button"
-            className="btn btn-primary"
-            onClick={() => setActiveSection("overview")}
-          >
-            กลับไปหน้าภาพรวม
-          </button>
-        </section>
-      )}
+          </section>
+        )}
+      </div>
     </Layout>
   );
 }

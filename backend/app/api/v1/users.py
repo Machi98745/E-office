@@ -6,10 +6,19 @@ from sqlalchemy.orm import Session
 from app.core.database import get_db
 from app.core.deps import get_client_metadata, get_current_user, require_roles
 from app.models.user import User, UserRole
-from app.schemas.user import UserCreate, UserResponse, UserUpdate
+from app.schemas.user import UserCreate, UserDirectoryItem, UserResponse, UserUpdate
 from app.services import user_service
 
 router = APIRouter(prefix="/users", tags=["Users & RBAC"])
+
+
+@router.get("/directory", response_model=list[UserDirectoryItem], status_code=status.HTTP_200_OK)
+def get_user_directory(
+    _current_user: User = Depends(get_current_user),
+    db: Session = Depends(get_db),
+) -> list[UserDirectoryItem]:
+    users = user_service.list_user_directory(db)
+    return [UserDirectoryItem.model_validate(u) for u in users]
 
 
 @router.get("", response_model=list[UserResponse], status_code=status.HTTP_200_OK)

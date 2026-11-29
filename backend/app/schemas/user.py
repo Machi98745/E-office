@@ -37,6 +37,16 @@ class DepartmentResponse(BaseModel):
     created_at: datetime
 
 
+class UserDirectoryItem(BaseModel):
+    model_config = ConfigDict(from_attributes=True)
+
+    id: UUID
+    email: str
+    full_name: str
+    role: UserRole
+    department: DepartmentResponse | None = None
+
+
 class UserResponse(BaseModel):
     model_config = ConfigDict(from_attributes=True)
 

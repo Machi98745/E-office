@@ -6,11 +6,36 @@ from app.schemas.auth import (
     RefreshRequest,
     RegisterRequest,
 )
+from app.schemas.booking import (
+    MeetingRoomCreate,
+    MeetingRoomResponse,
+    MeetingRoomUpdate,
+    RoomBookingCreate,
+    RoomBookingResponse,
+)
 from app.schemas.common import HealthResponse, MessageResponse
+from app.schemas.dashboard import DashboardSummaryResponse
+from app.schemas.document import (
+    DocumentCreate,
+    DocumentRecipientActionRequest,
+    DocumentRecipientResponse,
+    DocumentResponse,
+    DocumentSendRequest,
+    DocumentStatusUpdateRequest,
+    DocumentUpdate,
+)
+from app.schemas.leave import (
+    LeaveBalanceItem,
+    LeaveCreateRequest,
+    LeaveDecisionRequest,
+    LeaveRequestResponse,
+    LeaveTypeResponse,
+)
 from app.schemas.user import (
     DepartmentCreate,
     DepartmentResponse,
     UserCreate,
+    UserDirectoryItem,
     UserResponse,
     UserUpdate,
 )
@@ -23,6 +48,7 @@ __all__ = [
     "UserCreate",
     "UserUpdate",
     "UserResponse",
+    "UserDirectoryItem",
     "RegisterRequest",
     "LoginRequest",
     "RefreshRequest",
@@ -30,4 +56,22 @@ __all__ = [
     "AuthResponse",
     "AuditLogResponse",
     "AuditLogListResponse",
+    "DocumentCreate",
+    "DocumentUpdate",
+    "DocumentSendRequest",
+    "DocumentRecipientActionRequest",
+    "DocumentStatusUpdateRequest",
+    "DocumentRecipientResponse",
+    "DocumentResponse",
+    "LeaveTypeResponse",
+    "LeaveBalanceItem",
+    "LeaveCreateRequest",
+    "LeaveDecisionRequest",
+    "LeaveRequestResponse",
+    "MeetingRoomCreate",
+    "MeetingRoomUpdate",
+    "MeetingRoomResponse",
+    "RoomBookingCreate",
+    "RoomBookingResponse",
+    "DashboardSummaryResponse",
 ]

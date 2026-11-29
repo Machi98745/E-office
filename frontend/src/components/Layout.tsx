@@ -1,44 +1,171 @@
-import type { ReactNode } from "react";
+import { useCallback, useEffect, useRef, useState, type ReactNode } from "react";
+import { NavLink, useLocation, useNavigate } from "react-router-dom";
+import {
+  Bell,
+  Building2,
+  CalendarClock,
+  ChevronDown,
+  DoorOpen,
+  FileText,
+  LayoutDashboard,
+  LogOut,
+  Menu,
+  PanelLeftClose,
+  PanelLeftOpen,
+  RefreshCw,
+  ShieldCheck,
+  Users,
+  X,
+} from "lucide-react";
 
-import type { UserRole } from "../api/client";
+import {
+  apiClient,
+  type AuditLogItem,
+  type HealthResponse,
+  type UserRole,
+} from "../api/client";
 import { useAuth } from "../context/AuthContext";
-
-export type SectionKey =
-  | "overview"
-  | "users"
-  | "documents"
-  | "leaves"
-  | "rooms"
-  | "audit";
+import { getAuditActionTone, RoleBadge, StatusBadge } from "./ui/StatusBadge";
+import { useToast } from "./ui/ToastProvider";
 
 interface NavItem {
-  key: SectionKey;
+  to: string;
   label: string;
-  phaseBadge?: string;
+  group: "workspace" | "org" | "modules" | "security";
+  icon: typeof LayoutDashboard;
   allowedRoles?: UserRole[];
 }
 
 const NAV_ITEMS: NavItem[] = [
-  { key: "overview", label: "ภาพรวมระบบ (Dashboard)" },
+  { to: "/", label: "ภาพรวมระบบ", group: "workspace", icon: LayoutDashboard },
+  { to: "/documents", label: "รับ-ส่งเอกสาร", group: "modules", icon: FileText },
+  { to: "/leaves", label: "ยื่นใบลาและอนุมัติ", group: "modules", icon: CalendarClock },
+  { to: "/rooms", label: "จองห้องประชุม", group: "modules", icon: DoorOpen },
   {
-    key: "users",
-    label: "ผู้ใช้และสิทธิ์ (Users & RBAC)",
+    to: "/users",
+    label: "ผู้ใช้และสิทธิ์",
+    group: "org",
+    icon: Users,
     allowedRoles: ["ADMIN", "MANAGER"],
   },
-  { key: "documents", label: "รับ-ส่งเอกสาร (Documents)", phaseBadge: "Phase 2" },
-  { key: "leaves", label: "ยื่นใบลาและอนุมัติ (Leave)", phaseBadge: "Phase 3" },
-  { key: "rooms", label: "จองห้องประชุม (Rooms)", phaseBadge: "Phase 4" },
-  { key: "audit", label: "ประวัติการทำงาน (Audit Log)", allowedRoles: ["ADMIN"] },
+  { to: "/departments", label: "แผนกและหน่วยงาน", group: "org", icon: Building2 },
+  {
+    to: "/audit-logs",
+    label: "ประวัติการทำงาน",
+    group: "security",
+    icon: ShieldCheck,
+    allowedRoles: ["ADMIN"],
+  },
 ];
 
+const GROUP_LABELS: Record<NavItem["group"], string> = {
+  workspace: "พื้นที่ทำงาน",
+  modules: "โมดูลสำนักงาน",
+  org: "องค์กรและบุคลากร",
+  security: "ความปลอดภัย",
+};
+
+const ROUTE_META: Record<string, { title: string; subtitle: string }> = {
+  "/": {
+    title: "ภาพรวมระบบ",
+    subtitle: "สรุปตัวเลขสำคัญและสถานะการทำงานจริงของทั้ง 4 โมดูล",
+  },
+  "/documents": {
+    title: "รับ-ส่งเอกสาร (Documents)",
+    subtitle: "ออกเลขที่เอกสารอัตโนมัติ (IN/OUT/INT) ส่งเอกสาร และติดตามผู้รับ",
+  },
+  "/leaves": {
+    title: "ยื่นใบลาและอนุมัติ (Leave Requests)",
+    subtitle: "ตรวจสอบโควตา ยื่นคำขอลาออนไลน์ และอนุมัติตามสายบังคับบัญชา",
+  },
+  "/rooms": {
+    title: "จองห้องประชุม (Meeting Rooms)",
+    subtitle: "จองห้องประชุมพร้อมระบบป้องกันเวลาชนกันระดับฐานข้อมูล",
+  },
+  "/users": {
+    title: "ผู้ใช้และสิทธิ์ (Users & RBAC)",
+    subtitle: "ค้นหา กรอง และจัดการบัญชีผู้ใช้ตามบทบาท Admin / Manager / Staff",
+  },
+  "/departments": {
+    title: "แผนกและหน่วยงาน",
+    subtitle: "โครงสร้างแผนกทั้งหมดในระบบ e-Office",
+  },
+  "/audit-logs": {
+    title: "ประวัติการทำงาน (Audit Log)",
+    subtitle: "บันทึกกิจกรรมสำคัญทั้งหมดในระบบสำหรับการตรวจสอบย้อนหลัง",
+  },
+};
+
+const SIDEBAR_STORAGE_KEY = "eoffice_sidebar_collapsed";
+
+function getInitials(name: string): string {
+  const parts = name.trim().split(/\s+/).filter(Boolean);
+  if (parts.length === 0) return "U";
+  if (parts.length === 1) return parts[0].slice(0, 2).toUpperCase();
+  return `${parts[0][0]}${parts[parts.length - 1][0]}`.toUpperCase();
+}
+
 interface LayoutProps {
-  activeSection: SectionKey;
-  onSelectSection: (section: SectionKey) => void;
+  onRefresh?: () => void;
+  isRefreshing?: boolean;
   children: ReactNode;
 }
 
-export function Layout({ activeSection, onSelectSection, children }: LayoutProps) {
+export function Layout({ onRefresh, isRefreshing = false, children }: LayoutProps) {
   const { user, logout } = useAuth();
+  const toast = useToast();
+  const location = useLocation();
+  const navigate = useNavigate();
+
+  const [collapsed, setCollapsed] = useState<boolean>(() => {
+    return localStorage.getItem(SIDEBAR_STORAGE_KEY) === "true";
+  });
+  const [mobileOpen, setMobileOpen] = useState(false);
+  const [notifOpen, setNotifOpen] = useState(false);
+  const [profileOpen, setProfileOpen] = useState(false);
+  const [health, setHealth] = useState<HealthResponse | null>(null);
+  const [recentLogs, setRecentLogs] = useState<AuditLogItem[]>([]);
+
+  const notifRef = useRef<HTMLDivElement>(null);
+  const profileRef = useRef<HTMLDivElement>(null);
+
+  useEffect(() => {
+    localStorage.setItem(SIDEBAR_STORAGE_KEY, String(collapsed));
+  }, [collapsed]);
+
+  const loadTopbarMeta = useCallback(async () => {
+    if (!user) return;
+    try {
+      const healthRes = await apiClient.getHealth();
+      setHealth(healthRes);
+      if (user.role === "ADMIN") {
+        const auditRes = await apiClient.getAuditLogs({ limit: 5, offset: 0 });
+        setRecentLogs(auditRes.items);
+      } else {
+        setRecentLogs([]);
+      }
+    } catch {
+      // Topbar metadata is best-effort
+    }
+  }, [user]);
+
+  useEffect(() => {
+    void loadTopbarMeta();
+  }, [loadTopbarMeta, location.pathname]);
+
+  useEffect(() => {
+    function handleOutsideClick(event: MouseEvent) {
+      const target = event.target as Node;
+      if (notifRef.current && !notifRef.current.contains(target)) {
+        setNotifOpen(false);
+      }
+      if (profileRef.current && !profileRef.current.contains(target)) {
+        setProfileOpen(false);
+      }
+    }
+    document.addEventListener("mousedown", handleOutsideClick);
+    return () => document.removeEventListener("mousedown", handleOutsideClick);
+  }, []);
 
   if (!user) {
     return null;
@@ -48,56 +175,295 @@ export function Layout({ activeSection, onSelectSection, children }: LayoutProps
     (item) => !item.allowedRoles || item.allowedRoles.includes(user.role),
   );
 
+  const groups: NavItem["group"][] = ["workspace", "modules", "org", "security"];
+  const pageMeta = ROUTE_META[location.pathname] ?? ROUTE_META["/"];
+  const initials = getInitials(user.full_name);
+
+  async function handleLogout() {
+    setProfileOpen(false);
+    setMobileOpen(false);
+    await logout();
+    toast.info("ออกจากระบบเรียบร้อยแล้ว", "เซสชันและโทเค็นถูกยกเลิกอย่างปลอดภัย");
+    navigate("/login", { replace: true });
+  }
+
+  function handleRefreshClick() {
+    void loadTopbarMeta();
+    if (onRefresh) {
+      onRefresh();
+    }
+  }
+
   return (
-    <div className="app-shell">
-      <aside className="sidebar">
-        <div className="brand">
-          <div className="brand-logo">eO</div>
-          <div>
-            <div className="brand-title">E-Office System</div>
-            <div className="brand-subtitle">Phase 1 Foundation</div>
-          </div>
+    <div className={`app-shell ${collapsed ? "sidebar-collapsed" : ""}`}>
+      {mobileOpen && (
+        <div
+          className="mobile-backdrop"
+          aria-hidden="true"
+          onClick={() => setMobileOpen(false)}
+        />
+      )}
+
+      <aside className={`sidebar ${mobileOpen ? "mobile-open" : ""}`} aria-label="แถบนำทางหลัก">
+        <div className="sidebar-header">
+          <button
+            type="button"
+            className="brand-btn"
+            onClick={() => {
+              navigate("/");
+              setMobileOpen(false);
+            }}
+            title="E-Office System"
+          >
+            <span className="brand-mark">eO</span>
+            {!collapsed && (
+              <span className="brand-copy">
+                <span className="brand-title">E-Office</span>
+                <span className="brand-subtitle">Modern Workspace</span>
+              </span>
+            )}
+          </button>
+
+          <button
+            type="button"
+            className="icon-btn subtle desktop-only"
+            aria-label={collapsed ? "ขยายแถบด้านข้าง" : "พับแถบด้านข้าง"}
+            title={collapsed ? "ขยายแถบด้านข้าง" : "พับแถบด้านข้าง"}
+            onClick={() => setCollapsed((prev) => !prev)}
+          >
+            {collapsed ? <PanelLeftOpen size={18} /> : <PanelLeftClose size={18} />}
+          </button>
+
+          <button
+            type="button"
+            className="icon-btn subtle mobile-only"
+            aria-label="ปิดเมนู"
+            onClick={() => setMobileOpen(false)}
+          >
+            <X size={18} />
+          </button>
         </div>
 
-        <nav className="sidebar-nav" aria-label="Main navigation">
-          {visibleItems.map((item) => {
-            const isActive = activeSection === item.key;
+        <nav className="sidebar-nav">
+          {groups.map((groupKey) => {
+            const items = visibleItems.filter((item) => item.group === groupKey);
+            if (items.length === 0) return null;
             return (
-              <button
-                key={item.key}
-                type="button"
-                className={`nav-item ${isActive ? "active" : ""}`}
-                onClick={() => onSelectSection(item.key)}
-              >
-                <span>{item.label}</span>
-                {item.phaseBadge && <span className="phase-pill">{item.phaseBadge}</span>}
-              </button>
+              <div key={groupKey} className="nav-group">
+                {!collapsed && <div className="nav-group-label">{GROUP_LABELS[groupKey]}</div>}
+                {items.map((item) => {
+                  const Icon = item.icon;
+                  return (
+                    <NavLink
+                      key={item.to}
+                      to={item.to}
+                      end={item.to === "/"}
+                      className={({ isActive }) => `nav-item ${isActive ? "active" : ""}`}
+                      onClick={() => setMobileOpen(false)}
+                      title={collapsed ? item.label : undefined}
+                    >
+                      <Icon size={18} className="nav-icon" />
+                      {!collapsed && <span className="nav-label">{item.label}</span>}
+                    </NavLink>
+                  );
+                })}
+              </div>
             );
           })}
         </nav>
 
         <div className="sidebar-footer">
-          <div className="user-card">
-            <div className="user-name">{user.full_name}</div>
-            <div className="user-email">{user.email}</div>
-            <span className={`role-badge role-${user.role.toLowerCase()}`}>{user.role}</span>
+          <div className="sidebar-user">
+            <div className="avatar sm" aria-hidden="true">
+              {initials}
+            </div>
+            {!collapsed && (
+              <div className="sidebar-user-info">
+                <div className="sidebar-user-name">{user.full_name}</div>
+                <div className="sidebar-user-dept">
+                  {user.department ? user.department.code : user.role}
+                </div>
+              </div>
+            )}
           </div>
-          <button type="button" className="btn btn-secondary full-width" onClick={() => void logout()}>
-            ออกจากระบบ
+          <button
+            type="button"
+            className="nav-item logout-item"
+            onClick={() => void handleLogout()}
+            title="ออกจากระบบ"
+          >
+            <LogOut size={17} className="nav-icon" />
+            {!collapsed && <span className="nav-label">ออกจากระบบ</span>}
           </button>
         </div>
       </aside>
 
       <div className="main-area">
         <header className="topbar">
-          <div>
-            <h1 className="topbar-title">ระบบสำนักงานอิเล็กทรอนิกส์ (e-Office)</h1>
-            <p className="topbar-subtitle">
-              แผนก: {user.department ? `${user.department.code} — ${user.department.name}` : "ยังไม่ระบุแผนก"}
-            </p>
+          <div className="topbar-left">
+            <button
+              type="button"
+              className="icon-btn mobile-only"
+              aria-label="เปิดเมนูนำทาง"
+              onClick={() => setMobileOpen(true)}
+            >
+              <Menu size={20} />
+            </button>
+            <div className="topbar-heading">
+              <h1 className="topbar-title">{pageMeta.title}</h1>
+              <p className="topbar-subtitle">{pageMeta.subtitle}</p>
+            </div>
           </div>
-          <div className="topbar-meta">
-            <span className={`role-badge role-${user.role.toLowerCase()}`}>{user.role}</span>
+
+          <div className="topbar-actions">
+            <div className="desktop-only">
+              <StatusBadge
+                label={health?.database === "connected" ? "API & DB เชื่อมต่อแล้ว" : "กำลังตรวจสถานะ"}
+                tone={health?.database === "connected" ? "approved" : "pending"}
+              />
+            </div>
+
+            <button
+              type="button"
+              className="icon-btn"
+              aria-label="รีเฟรชข้อมูล"
+              title="รีเฟรชข้อมูล"
+              disabled={isRefreshing}
+              onClick={handleRefreshClick}
+            >
+              <RefreshCw size={17} className={isRefreshing ? "spin" : ""} />
+            </button>
+
+            <div className="popover-anchor" ref={notifRef}>
+              <button
+                type="button"
+                className="icon-btn notification-btn"
+                aria-label="การแจ้งเตือน"
+                aria-expanded={notifOpen}
+                onClick={() => {
+                  setNotifOpen((prev) => !prev);
+                  setProfileOpen(false);
+                }}
+              >
+                <Bell size={18} />
+                <span className="notif-dot" aria-hidden="true" />
+              </button>
+
+              {notifOpen && (
+                <div className="popover-menu notif-popover" role="menu">
+                  <div className="popover-header">
+                    <span className="popover-title">การแจ้งเตือนและสถานะระบบ</span>
+                    <StatusBadge
+                      label={health?.database === "connected" ? "ปกติ" : "ตรวจสอบ"}
+                      tone={health?.database === "connected" ? "approved" : "pending"}
+                    />
+                  </div>
+                  <div className="popover-list">
+                    {user.role === "ADMIN" && recentLogs.length > 0 ? (
+                      recentLogs.slice(0, 5).map((log) => (
+                        <div key={log.id} className="notif-row">
+                          <div className="notif-row-top">
+                            <StatusBadge label={log.action} tone={getAuditActionTone(log.action)} />
+                            <span className="notif-time">
+                              {new Date(log.created_at).toLocaleTimeString("th-TH", {
+                                hour: "2-digit",
+                                minute: "2-digit",
+                              })}
+                            </span>
+                          </div>
+                          <div className="notif-meta">
+                            {log.actor_name ?? log.actor_email ?? "ระบบ"} • {log.entity_type}
+                          </div>
+                        </div>
+                      ))
+                    ) : (
+                      <div className="notif-row">
+                        <div className="notif-row-top">
+                          <StatusBadge label="เชื่อมต่อฐานข้อมูลแล้ว" tone="approved" />
+                        </div>
+                        <div className="notif-meta">
+                          เข้าใช้งานด้วยสิทธิ์ {user.role} — ข้อมูลทุกโมดูลบันทึกจริงใน PostgreSQL
+                        </div>
+                      </div>
+                    )}
+                  </div>
+                  {user.role === "ADMIN" && (
+                    <div className="popover-footer">
+                      <button
+                        type="button"
+                        className="btn-link"
+                        onClick={() => {
+                          setNotifOpen(false);
+                          navigate("/audit-logs");
+                        }}
+                      >
+                        ดูประวัติการทำงานทั้งหมด
+                      </button>
+                    </div>
+                  )}
+                </div>
+              )}
+            </div>
+
+            <div className="popover-anchor" ref={profileRef}>
+              <button
+                type="button"
+                className="profile-trigger"
+                aria-label="เมนูโปรไฟล์ผู้ใช้"
+                aria-expanded={profileOpen}
+                onClick={() => {
+                  setProfileOpen((prev) => !prev);
+                  setNotifOpen(false);
+                }}
+              >
+                <span className="avatar sm" aria-hidden="true">
+                  {initials}
+                </span>
+                <span className="profile-trigger-text desktop-only">
+                  <span className="profile-name">{user.full_name}</span>
+                  <span className="profile-role">{user.role}</span>
+                </span>
+                <ChevronDown size={15} className="muted-icon desktop-only" />
+              </button>
+
+              {profileOpen && (
+                <div className="popover-menu profile-popover" role="menu">
+                  <div className="profile-popover-head">
+                    <div className="avatar md" aria-hidden="true">
+                      {initials}
+                    </div>
+                    <div>
+                      <div className="profile-popover-name">{user.full_name}</div>
+                      <div className="profile-popover-email">{user.email}</div>
+                      <div className="profile-popover-tags">
+                        <RoleBadge role={user.role} />
+                        {user.department && (
+                          <span className="dept-chip">{user.department.code}</span>
+                        )}
+                      </div>
+                    </div>
+                  </div>
+                  <div className="popover-divider" />
+                  <div className="profile-popover-info">
+                    <span>แผนก</span>
+                    <strong>
+                      {user.department
+                        ? `${user.department.code} — ${user.department.name}`
+                        : "ยังไม่ระบุ"}
+                    </strong>
+                  </div>
+                  <div className="popover-divider" />
+                  <button
+                    type="button"
+                    className="popover-action danger"
+                    onClick={() => void handleLogout()}
+                  >
+                    <LogOut size={16} />
+                    <span>ออกจากระบบ</span>
+                  </button>
+                </div>
+              )}
+            </div>
           </div>
         </header>
 

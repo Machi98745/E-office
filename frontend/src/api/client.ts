@@ -1,10 +1,24 @@
 export type UserRole = "ADMIN" | "MANAGER" | "STAFF";
+export type DocumentType = "INCOMING" | "OUTGOING" | "INTERNAL";
+export type DocumentPriority = "NORMAL" | "URGENT" | "CRITICAL";
+export type DocumentStatus = "DRAFT" | "SENT" | "RECEIVED" | "COMPLETED" | "ARCHIVED";
+export type RecipientStatus = "PENDING" | "READ" | "ACKNOWLEDGED" | "FORWARDED";
+export type LeaveStatus = "PENDING" | "APPROVED" | "REJECTED" | "CANCELLED";
+export type BookingStatus = "CONFIRMED" | "CANCELLED";
 
 export interface Department {
   id: string;
   code: string;
   name: string;
   created_at: string;
+}
+
+export interface UserDirectoryItem {
+  id: string;
+  email: string;
+  full_name: string;
+  role: UserRole;
+  department?: Department | null;
 }
 
 export interface User {
@@ -20,6 +34,29 @@ export interface User {
   department?: Department | null;
 }
 
+export interface UserCreatePayload {
+  email: string;
+  password: string;
+  full_name: string;
+  role: UserRole;
+  department_id?: string | null;
+  manager_id?: string | null;
+  is_active?: boolean;
+}
+
+export interface UserUpdatePayload {
+  full_name?: string;
+  role?: UserRole;
+  department_id?: string | null;
+  manager_id?: string | null;
+  is_active?: boolean;
+}
+
+export interface DepartmentCreatePayload {
+  code: string;
+  name: string;
+}
+
 export interface AuthResponse {
   user: User;
   access_token: string;
@@ -32,9 +69,157 @@ export interface HealthResponse {
   database: string;
 }
 
+export interface DashboardSummary {
+  departments_count: number;
+  users_count: number;
+  active_users_count: number;
+  documents_count: number;
+  pending_leaves_count: number;
+  my_leaves_count: number;
+  active_rooms_count: number;
+  upcoming_bookings_count: number;
+  audit_logs_count: number | null;
+}
+
+export interface DocumentRecipient {
+  id: string;
+  document_id: string;
+  recipient_user_id: string;
+  status: RecipientStatus;
+  note: string | null;
+  action_at: string | null;
+  created_at: string;
+  recipient_user?: UserDirectoryItem | null;
+}
+
+export interface DocumentItem {
+  id: string;
+  doc_number: string;
+  doc_type: DocumentType;
+  title: string;
+  description: string | null;
+  priority: DocumentPriority;
+  status: DocumentStatus;
+  file_url: string | null;
+  sender_id: string;
+  from_department_id: string | null;
+  to_department_id: string | null;
+  external_org: string | null;
+  created_at: string;
+  updated_at: string;
+  sender?: UserDirectoryItem | null;
+  from_department?: Department | null;
+  to_department?: Department | null;
+  recipients: DocumentRecipient[];
+}
+
+export interface DocumentCreatePayload {
+  doc_type: DocumentType;
+  title: string;
+  description?: string | null;
+  priority?: DocumentPriority;
+  status?: "DRAFT" | "SENT";
+  from_department_id?: string | null;
+  to_department_id?: string | null;
+  external_org?: string | null;
+  file_url?: string | null;
+  recipient_user_ids?: string[];
+}
+
+export interface LeaveType {
+  id: string;
+  code: string;
+  name: string;
+  max_days_per_year: number;
+  requires_document: boolean;
+}
+
+export interface LeaveBalanceItem {
+  leave_type: LeaveType;
+  year: number;
+  max_days_per_year: number;
+  used_days: number;
+  pending_days: number;
+  remaining_days: number;
+}
+
+export interface LeaveRequestItem {
+  id: string;
+  employee_id: string;
+  leave_type_id: string;
+  start_date: string;
+  end_date: string;
+  total_days: number;
+  reason: string;
+  attachment_url: string | null;
+  status: LeaveStatus;
+  approver_id: string | null;
+  approver_comment: string | null;
+  decided_at: string | null;
+  created_at: string;
+  updated_at: string;
+  employee?: UserDirectoryItem | null;
+  leave_type?: LeaveType | null;
+  approver?: UserDirectoryItem | null;
+}
+
+export interface LeaveCreatePayload {
+  leave_type_id: string;
+  start_date: string;
+  end_date: string;
+  total_days?: number;
+  reason: string;
+  attachment_url?: string | null;
+}
+
+export interface MeetingRoom {
+  id: string;
+  code: string;
+  name: string;
+  location: string | null;
+  capacity: number;
+  equipment: string[];
+  is_active: boolean;
+  created_at: string;
+}
+
+export interface MeetingRoomCreatePayload {
+  code: string;
+  name: string;
+  location?: string | null;
+  capacity: number;
+  equipment?: string[];
+  is_active?: boolean;
+}
+
+export interface RoomBookingItem {
+  id: string;
+  room_id: string;
+  booked_by: string;
+  title: string;
+  description: string | null;
+  start_time: string;
+  end_time: string;
+  status: BookingStatus;
+  created_at: string;
+  updated_at: string;
+  room?: MeetingRoom | null;
+  booker?: UserDirectoryItem | null;
+}
+
+export interface RoomBookingCreatePayload {
+  room_id: string;
+  title: string;
+  description?: string | null;
+  start_time: string;
+  end_time: string;
+}
+
 export interface AuditLogItem {
   id: string;
   actor_id: string | null;
+  actor_name: string | null;
+  actor_email: string | null;
   action: string;
   entity_type: string;
   entity_id: string | null;
@@ -50,6 +235,14 @@ export interface AuditLogListResponse {
   total: number;
   limit: number;
   offset: number;
+}
+
+export interface AuditLogQuery {
+  limit?: number;
+  offset?: number;
+  action?: string;
+  entity_type?: string;
+  actor_id?: string;
 }
 
 const API_BASE = (import.meta.env.VITE_API_BASE_URL ?? "/api/v1").replace(/\/$/, "");
@@ -182,6 +375,10 @@ export const apiClient = {
     return apiRequest<HealthResponse>("/health", { auth: false });
   },
 
+  getDashboardSummary(): Promise<DashboardSummary> {
+    return apiRequest<DashboardSummary>("/dashboard/summary");
+  },
+
   login(email: string, password: string): Promise<AuthResponse> {
     return apiRequest<AuthResponse>("/auth/login", {
       method: "POST",
@@ -218,11 +415,188 @@ export const apiClient = {
     return apiRequest<Department[]>("/departments");
   },
 
+  createDepartment(payload: DepartmentCreatePayload): Promise<Department> {
+    return apiRequest<Department>("/departments", {
+      method: "POST",
+      body: JSON.stringify(payload),
+    });
+  },
+
+  getUserDirectory(): Promise<UserDirectoryItem[]> {
+    return apiRequest<UserDirectoryItem[]>("/users/directory");
+  },
+
   getUsers(): Promise<User[]> {
     return apiRequest<User[]>("/users");
   },
 
-  getAuditLogs(limit = 20, offset = 0): Promise<AuditLogListResponse> {
-    return apiRequest<AuditLogListResponse>(`/audit-logs?limit=${limit}&offset=${offset}`);
+  createUser(payload: UserCreatePayload): Promise<User> {
+    return apiRequest<User>("/users", {
+      method: "POST",
+      body: JSON.stringify(payload),
+    });
+  },
+
+  updateUser(userId: string, payload: UserUpdatePayload): Promise<User> {
+    return apiRequest<User>(`/users/${userId}`, {
+      method: "PATCH",
+      body: JSON.stringify(payload),
+    });
+  },
+
+  // Documents
+  getDocuments(params?: {
+    doc_type?: DocumentType | "";
+    status?: DocumentStatus | "";
+    priority?: DocumentPriority | "";
+    q?: string;
+  }): Promise<DocumentItem[]> {
+    const qs = new URLSearchParams();
+    if (params?.doc_type) qs.set("doc_type", params.doc_type);
+    if (params?.status) qs.set("status", params.status);
+    if (params?.priority) qs.set("priority", params.priority);
+    if (params?.q?.trim()) qs.set("q", params.q.trim());
+    const suffix = qs.toString() ? `?${qs.toString()}` : "";
+    return apiRequest<DocumentItem[]>(`/documents${suffix}`);
+  },
+
+  createDocument(payload: DocumentCreatePayload): Promise<DocumentItem> {
+    return apiRequest<DocumentItem>("/documents", {
+      method: "POST",
+      body: JSON.stringify(payload),
+    });
+  },
+
+  sendDocument(docId: string, recipientUserIds: string[] = []): Promise<DocumentItem> {
+    return apiRequest<DocumentItem>(`/documents/${docId}/send`, {
+      method: "POST",
+      body: JSON.stringify({ recipient_user_ids: recipientUserIds }),
+    });
+  },
+
+  documentRecipientAction(
+    docId: string,
+    payload: {
+      action: "READ" | "ACKNOWLEDGED" | "FORWARDED";
+      note?: string;
+      forward_to_user_ids?: string[];
+    },
+  ): Promise<DocumentItem> {
+    return apiRequest<DocumentItem>(`/documents/${docId}/recipients/action`, {
+      method: "POST",
+      body: JSON.stringify(payload),
+    });
+  },
+
+  updateDocumentStatus(
+    docId: string,
+    status: "SENT" | "RECEIVED" | "COMPLETED" | "ARCHIVED",
+  ): Promise<DocumentItem> {
+    return apiRequest<DocumentItem>(`/documents/${docId}/status`, {
+      method: "POST",
+      body: JSON.stringify({ status }),
+    });
+  },
+
+  // Leaves
+  getLeaveTypes(): Promise<LeaveType[]> {
+    return apiRequest<LeaveType[]>("/leaves/types");
+  },
+
+  getLeaveBalances(year?: number): Promise<LeaveBalanceItem[]> {
+    const suffix = year ? `?year=${year}` : "";
+    return apiRequest<LeaveBalanceItem[]>(`/leaves/balances${suffix}`);
+  },
+
+  getLeaves(params?: { status?: LeaveStatus | ""; scope?: "mine" | "team" | "all" }): Promise<
+    LeaveRequestItem[]
+  > {
+    const qs = new URLSearchParams();
+    if (params?.status) qs.set("status", params.status);
+    if (params?.scope) qs.set("scope", params.scope);
+    const suffix = qs.toString() ? `?${qs.toString()}` : "";
+    return apiRequest<LeaveRequestItem[]>(`/leaves${suffix}`);
+  },
+
+  createLeave(payload: LeaveCreatePayload): Promise<LeaveRequestItem> {
+    return apiRequest<LeaveRequestItem>("/leaves", {
+      method: "POST",
+      body: JSON.stringify(payload),
+    });
+  },
+
+  decideLeave(
+    leaveId: string,
+    payload: { decision: "APPROVED" | "REJECTED"; comment?: string },
+  ): Promise<LeaveRequestItem> {
+    return apiRequest<LeaveRequestItem>(`/leaves/${leaveId}/decision`, {
+      method: "POST",
+      body: JSON.stringify(payload),
+    });
+  },
+
+  cancelLeave(leaveId: string): Promise<LeaveRequestItem> {
+    return apiRequest<LeaveRequestItem>(`/leaves/${leaveId}/cancel`, {
+      method: "POST",
+    });
+  },
+
+  // Meeting Rooms & Bookings
+  getRooms(includeInactive = false): Promise<MeetingRoom[]> {
+    return apiRequest<MeetingRoom[]>(`/rooms?include_inactive=${includeInactive}`);
+  },
+
+  createRoom(payload: MeetingRoomCreatePayload): Promise<MeetingRoom> {
+    return apiRequest<MeetingRoom>("/rooms", {
+      method: "POST",
+      body: JSON.stringify(payload),
+    });
+  },
+
+  getBookings(params?: {
+    room_id?: string;
+    date?: string;
+    status?: BookingStatus | "";
+    mine?: boolean;
+  }): Promise<RoomBookingItem[]> {
+    const qs = new URLSearchParams();
+    if (params?.room_id) qs.set("room_id", params.room_id);
+    if (params?.date) qs.set("date", params.date);
+    if (params?.status) qs.set("status", params.status);
+    if (params?.mine) qs.set("mine", "true");
+    const suffix = qs.toString() ? `?${qs.toString()}` : "";
+    return apiRequest<RoomBookingItem[]>(`/bookings${suffix}`);
+  },
+
+  createBooking(payload: RoomBookingCreatePayload): Promise<RoomBookingItem> {
+    return apiRequest<RoomBookingItem>("/bookings", {
+      method: "POST",
+      body: JSON.stringify(payload),
+    });
+  },
+
+  cancelBooking(bookingId: string): Promise<RoomBookingItem> {
+    return apiRequest<RoomBookingItem>(`/bookings/${bookingId}/cancel`, {
+      method: "POST",
+    });
+  },
+
+  // Audit Logs
+  getAuditLogs(
+    limitOrQuery: number | AuditLogQuery = 20,
+    offsetArg = 0,
+  ): Promise<AuditLogListResponse> {
+    const params = new URLSearchParams();
+    if (typeof limitOrQuery === "number") {
+      params.set("limit", String(limitOrQuery));
+      params.set("offset", String(offsetArg));
+    } else {
+      params.set("limit", String(limitOrQuery.limit ?? 20));
+      params.set("offset", String(limitOrQuery.offset ?? 0));
+      if (limitOrQuery.action) params.set("action", limitOrQuery.action);
+      if (limitOrQuery.entity_type) params.set("entity_type", limitOrQuery.entity_type);
+      if (limitOrQuery.actor_id) params.set("actor_id", limitOrQuery.actor_id);
+    }
+    return apiRequest<AuditLogListResponse>(`/audit-logs?${params.toString()}`);
   },
 };
