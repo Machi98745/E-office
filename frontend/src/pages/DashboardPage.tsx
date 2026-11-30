@@ -6,6 +6,7 @@ import {
   Building2,
   CalendarClock,
   DoorOpen,
+  FileSignature,
   FileText,
   ShieldCheck,
   Users,
@@ -73,34 +74,34 @@ export function DashboardPage() {
     {
       to: "/documents",
       icon: FileText,
-      title: "รับ-ส่งเอกสาร (Documents)",
-      badge: `${summary?.documents_count ?? 0} เอกสาร`,
+      title: "สารบรรณ / รับ-ส่งเอกสาร",
+      badge: `${summary?.documents_count ?? 0} ฉบับ`,
       tone: "accent" as const,
-      desc: "ออกเลขที่เอกสารอัตโนมัติ (IN/OUT/INT) ส่งต่อ และติดตามการรับทราบ",
+      desc: "ออกเลขทะเบียน พ.ศ. + เลขที่หนังสือ อว, แนบไฟล์ PDF จริง และเสนอเกษียณลงนามหลายขั้น",
     },
     {
       to: "/leaves",
       icon: CalendarClock,
-      title: "ยื่นใบลาและอนุมัติ (Leave)",
+      title: "ใบลาออนไลน์ตามระเบียบมหาวิทยาลัย",
       badge: `${summary?.pending_leaves_count ?? 0} รออนุมัติ`,
       tone: (summary?.pending_leaves_count ?? 0) > 0 ? ("pending" as const) : ("approved" as const),
-      desc: "ตรวจโควตาวันลา ยื่นใบลาออนไลน์ และอนุมัติตามสายบังคับบัญชา",
+      desc: "ลาป่วย ลากิจส่วนตัว ลาพักผ่อน ลาไปราชการ พร้อมแนบเอกสารและอนุมัติตามสายบังคับบัญชา",
     },
     {
       to: "/rooms",
       icon: DoorOpen,
-      title: "จองห้องประชุม (Rooms)",
+      title: "จองห้องประชุมมหาวิทยาลัย",
       badge: `${summary?.upcoming_bookings_count ?? 0} รายการจอง`,
       tone: "approved" as const,
-      desc: "เลือกห้องประชุม ตรวจสอบตารางว่าง และป้องกันเวลาชนกันระดับฐานข้อมูล",
+      desc: "จองห้องประชุมคณะ อาคารวิทยาศาสตร์ และสภามหาวิทยาลัย พร้อมกันเวลาซ้อนทับ",
     },
     {
       to: "/departments",
       icon: Building2,
-      title: "แผนกและหน่วยงาน",
-      badge: `${summary?.departments_count ?? 0} แผนก`,
+      title: "คณะ / สำนัก / กอง",
+      badge: `${summary?.departments_count ?? 0} หน่วยงาน`,
       tone: "neutral" as const,
-      desc: "โครงสร้างแผนกในองค์กรที่เชื่อมโยงกับผู้ใช้และเอกสาร",
+      desc: "โครงสร้างหน่วยงานภายในมหาวิทยาลัยที่เชื่อมโยงกับเลขหนังสือและบุคลากร",
     },
   ];
 
@@ -126,7 +127,8 @@ export function DashboardPage() {
             </div>
             <h2 className="welcome-title">สวัสดี, {user.full_name}</h2>
             <p className="card-subtitle">
-              บัญชี {user.email} • ทุกโมดูลเชื่อมต่อและบันทึกข้อมูลลงฐานข้อมูล PostgreSQL จริง
+              {user.job_title ? `${user.job_title} • ` : ""}
+              {user.email} • เชื่อมต่อฐานข้อมูล PostgreSQL จริงครบทุกโมดูล
             </p>
           </div>
           <div className="welcome-actions">
@@ -136,7 +138,7 @@ export function DashboardPage() {
               onClick={() => navigate("/documents")}
             >
               <FileText size={16} />
-              <span>จัดการเอกสาร</span>
+              <span>สารบรรณ / เกษียณหนังสือ</span>
             </button>
             <button
               type="button"
@@ -144,7 +146,7 @@ export function DashboardPage() {
               onClick={() => navigate("/leaves")}
             >
               <CalendarClock size={16} />
-              <span>ยื่น/ตรวจใบลา</span>
+              <span>ใบลาออนไลน์</span>
             </button>
             <button
               type="button"
@@ -163,13 +165,15 @@ export function DashboardPage() {
           <section className="kpi-grid" aria-label="ตัวเลขสำคัญของระบบ">
             <article className="surface-card kpi-card clickable-card" onClick={() => navigate("/documents")}>
               <div className="kpi-top">
-                <span className="kpi-label">เอกสารในระบบ</span>
-                <span className="kpi-icon accent">
-                  <FileText size={18} />
+                <span className="kpi-label">รอเกษียณ / ลงนาม</span>
+                <span className="kpi-icon pending">
+                  <FileSignature size={18} />
                 </span>
               </div>
-              <div className="kpi-value">{summary?.documents_count ?? 0}</div>
-              <div className="kpi-foot">ออกเลขที่อัตโนมัติครบ IN / OUT / INT</div>
+              <div className="kpi-value">{summary?.pending_endorsements_count ?? 0}</div>
+              <div className="kpi-foot">
+                เอกสารในสารบรรณทั้งหมด {summary?.documents_count ?? 0} ฉบับ
+              </div>
             </article>
 
             <article className="surface-card kpi-card clickable-card" onClick={() => navigate("/leaves")}>
@@ -191,7 +195,9 @@ export function DashboardPage() {
                 </span>
               </div>
               <div className="kpi-value">{summary?.upcoming_bookings_count ?? 0}</div>
-              <div className="kpi-foot">ห้องประชุมพร้อมใช้งาน {summary?.active_rooms_count ?? 0} ห้อง</div>
+              <div className="kpi-foot">
+                ห้องประชุมพร้อมใช้งาน {summary?.active_rooms_count ?? 0} ห้อง
+              </div>
             </article>
 
             {user.role === "ADMIN" ? (
@@ -203,7 +209,9 @@ export function DashboardPage() {
                   </span>
                 </div>
                 <div className="kpi-value">{summary?.audit_logs_count ?? 0}</div>
-                <div className="kpi-foot">ผู้ใช้ใช้งานอยู่ {summary?.active_users_count ?? 0} / {summary?.users_count ?? 0} คน</div>
+                <div className="kpi-foot">
+                  บุคลากรใช้งานอยู่ {summary?.active_users_count ?? 0} / {summary?.users_count ?? 0} คน
+                </div>
               </article>
             ) : (
               <article
@@ -212,9 +220,9 @@ export function DashboardPage() {
               >
                 <div className="kpi-top">
                   <span className="kpi-label">
-                    {user.role === "MANAGER" ? "สมาชิกในทีม/แผนก" : "แผนกในองค์กร"}
+                    {user.role === "MANAGER" ? "บุคลากรในหน่วยงาน" : "คณะ / สำนัก / กอง"}
                   </span>
-                  <span className="kpi-icon neutral">
+                  <span className="kpi-icon accent">
                     {user.role === "MANAGER" ? <Users size={18} /> : <Building2 size={18} />}
                   </span>
                 </div>
@@ -225,8 +233,8 @@ export function DashboardPage() {
                 </div>
                 <div className="kpi-foot">
                   {user.role === "MANAGER"
-                    ? `ใช้งานอยู่ ${summary?.active_users_count ?? 0} บัญชี`
-                    : "โครงสร้างแผนกทั้งหมดในระบบ"}
+                    ? `เปิดใช้งาน ${summary?.active_users_count ?? 0} บัญชี`
+                    : "หน่วยงานทั้งหมดในมหาวิทยาลัย"}
                 </div>
               </article>
             )}
@@ -235,8 +243,8 @@ export function DashboardPage() {
 
         <section className="stack-md">
           <div className="section-heading-row">
-            <h3 className="section-heading">โมดูลการทำงานทั้งหมด</h3>
-            <span className="muted-sm">ทุกหน้าบันทึกและอ่านข้อมูลจากฐานข้อมูลจริง</span>
+            <h3 className="section-heading">โมดูลการทำงาน UniOffice</h3>
+            <span className="muted-sm">ทุกหน้าบันทึกและอ่านข้อมูลจากฐานข้อมูลจริง 100%</span>
           </div>
           <div className="modules-grid">
             {moduleLinks.map((mod) => {
@@ -271,10 +279,12 @@ export function DashboardPage() {
                   <span className="module-icon-box">
                     <Users size={19} />
                   </span>
-                  <StatusBadge label={`${summary?.users_count ?? 0} ผู้ใช้`} tone="approved" />
+                  <StatusBadge label={`${summary?.users_count ?? 0} บุคลากร`} tone="approved" />
                 </div>
-                <h4 className="module-title">ผู้ใช้และสิทธิ์ (Users & RBAC)</h4>
-                <p className="module-desc">จัดการบัญชีองค์กร แบ่งสิทธิ์ Admin / Manager / Staff</p>
+                <h4 className="module-title">บุคลากรและสิทธิ์การใช้งาน</h4>
+                <p className="module-desc">
+                  จัดการบัญชีอาจารย์ เจ้าหน้าที่ ผู้บริหาร ตำแหน่งทางวิชาการ และสังกัดคณะ/กอง
+                </p>
                 <div className="module-card-foot">
                   <button type="button" className="btn-link" onClick={() => navigate("/users")}>
                     <span>เปิดใช้งาน</span>
@@ -290,11 +300,11 @@ export function DashboardPage() {
                   <span className="module-icon-box">
                     <ShieldCheck size={19} />
                   </span>
-                  <StatusBadge label="Admin Only" tone="approved" />
+                  <StatusBadge label="ผู้ดูแลระบบ" tone="approved" />
                 </div>
                 <h4 className="module-title">ประวัติการทำงาน (Audit Log)</h4>
                 <p className="module-desc">
-                  ตรวจสอบประวัติการเข้าสู่ระบบ สร้างเอกสาร อนุมัติใบลา และจองห้องประชุม
+                  ตรวจสอบประวัติสารบรรณ การเกษียณ/ลงนาม อัปโหลดไฟล์ อนุมัติใบลา และจองห้องประชุม
                 </p>
                 <div className="module-card-foot">
                   <button

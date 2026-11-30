@@ -18,48 +18,50 @@ def test_list_users_rbac_matrix(
     staff_tokens: dict,
     seeded_db: Session,
 ) -> None:
-    # Add a user in HR department (outside ENG manager's scope)
-    hr_dept = seeded_db.execute(select(Department).where(Department.code == "HR")).scalar_one()
-    hr_create = client.post(
+    # Add a user in FSCI faculty (outside FENG manager's scope)
+    fsci_dept = seeded_db.execute(select(Department).where(Department.code == "FSCI")).scalar_one()
+    fsci_create = client.post(
         "/api/v1/users",
         headers=auth_headers(admin_tokens["access_token"]),
         json={
-            "email": "hr.staff@eoffice.local",
+            "email": "fsci.staff@eoffice.local",
             "password": "Password123!",
-            "full_name": "HR Staff",
+            "full_name": "FSCI Lecturer",
             "role": "STAFF",
-            "department_id": str(hr_dept.id),
+            "department_id": str(fsci_dept.id),
         },
     )
-    assert hr_create.status_code == 201
-    hr_user_id = hr_create.json()["id"]
+    assert fsci_create.status_code == 201
+    fsci_user_id = fsci_create.json()["id"]
 
-    # ADMIN sees all users
+    # ADMIN sees all users (including dean + new FSCI lecturer)
     admin_res = client.get("/api/v1/users", headers=auth_headers(admin_tokens["access_token"]))
     assert admin_res.status_code == 200
     admin_emails = {u["email"] for u in admin_res.json()}
     assert {
         "admin@eoffice.local",
         "manager@eoffice.local",
+        "dean@eoffice.local",
         "staff@eoffice.local",
-        "hr.staff@eoffice.local",
+        "fsci.staff@eoffice.local",
     }.issubset(admin_emails)
 
-    # MANAGER sees only own dept / subordinates / self (NOT admin in IT or hr.staff in HR)
+    # MANAGER sees only own faculty/team (FENG: manager, dean, staff — NOT admin in OIT or fsci.staff)
     mgr_res = client.get("/api/v1/users", headers=auth_headers(manager_tokens["access_token"]))
     assert mgr_res.status_code == 200
     mgr_emails = {u["email"] for u in mgr_res.json()}
     assert "manager@eoffice.local" in mgr_emails
+    assert "dean@eoffice.local" in mgr_emails
     assert "staff@eoffice.local" in mgr_emails
     assert "admin@eoffice.local" not in mgr_emails
-    assert "hr.staff@eoffice.local" not in mgr_emails
+    assert "fsci.staff@eoffice.local" not in mgr_emails
 
-    # Manager cannot view HR user directly by ID
-    mgr_view_hr = client.get(
-        f"/api/v1/users/{hr_user_id}",
+    # Manager cannot view FSCI user directly by ID
+    mgr_view_fsci = client.get(
+        f"/api/v1/users/{fsci_user_id}",
         headers=auth_headers(manager_tokens["access_token"]),
     )
-    assert mgr_view_hr.status_code == 403
+    assert mgr_view_fsci.status_code == 403
 
     # STAFF gets 403 on list users
     staff_res = client.get("/api/v1/users", headers=auth_headers(staff_tokens["access_token"]))

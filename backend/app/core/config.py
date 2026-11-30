@@ -27,6 +27,10 @@ class Settings(BaseSettings):
     # CORS (comma-separated origins)
     CORS_ORIGINS: str = "http://localhost:5173,http://localhost:3080"
 
+    # File upload storage (PDF / PNG / JPG)
+    UPLOAD_DIR: str = "./uploads"
+    MAX_UPLOAD_SIZE_BYTES: int = 10 * 1024 * 1024
+
     # Optional Supabase Cloud configuration
     SUPABASE_URL: str | None = None
     SUPABASE_ANON_KEY: str | None = None

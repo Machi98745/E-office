@@ -4,11 +4,14 @@ from app.models.booking import BookingStatus, MeetingRoom, RoomBooking
 from app.models.department import Department
 from app.models.document import (
     Document,
+    DocumentConfidentiality,
+    DocumentEndorsement,
     DocumentPriority,
     DocumentRecipient,
     DocumentSequence,
     DocumentStatus,
     DocumentType,
+    EndorsementAction,
     RecipientStatus,
 )
 from app.models.leave import LeaveRequest, LeaveStatus, LeaveType
@@ -24,10 +27,13 @@ __all__ = [
     "DocumentSequence",
     "Document",
     "DocumentRecipient",
+    "DocumentEndorsement",
     "DocumentType",
     "DocumentPriority",
+    "DocumentConfidentiality",
     "DocumentStatus",
     "RecipientStatus",
+    "EndorsementAction",
     "LeaveType",
     "LeaveRequest",
     "LeaveStatus",

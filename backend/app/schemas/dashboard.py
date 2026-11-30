@@ -6,6 +6,7 @@ class DashboardSummaryResponse(BaseModel):
     users_count: int
     active_users_count: int
     documents_count: int
+    pending_endorsements_count: int
     pending_leaves_count: int
     my_leaves_count: int
     active_rooms_count: int

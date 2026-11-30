@@ -1,6 +1,6 @@
 from fastapi import APIRouter, Depends, status
 from sqlalchemy import func, or_, select
-from sqlalchemy.orm import Session
+from sqlalchemy.orm import Session, selectinload
 
 from app.core.database import get_db
 from app.core.deps import get_current_user
@@ -8,12 +8,34 @@ from app.core.security import utc_now
 from app.models.audit_log import AuditLog
 from app.models.booking import BookingStatus, MeetingRoom, RoomBooking
 from app.models.department import Department
-from app.models.document import Document
+from app.models.document import Document, DocumentEndorsement, DocumentStatus, EndorsementAction
 from app.models.leave import LeaveRequest, LeaveStatus
 from app.models.user import User, UserRole
 from app.schemas.dashboard import DashboardSummaryResponse
 
 router = APIRouter(prefix="/dashboard", tags=["Dashboard"])
+
+
+def _count_my_pending_endorsements(db: Session, current_user: User) -> int:
+    docs = list(
+        db.execute(
+            select(Document)
+            .options(selectinload(Document.endorsements))
+            .where(Document.status == DocumentStatus.PENDING_APPROVAL.value)
+        ).scalars()
+    )
+    pending_for_me = 0
+    for doc in docs:
+        ordered = sorted(doc.endorsements, key=lambda e: e.step_order)
+        active_step = next(
+            (e for e in ordered if e.action == EndorsementAction.PENDING.value),
+            None,
+        )
+        if active_step is None:
+            continue
+        if active_step.signer_id == current_user.id:
+            pending_for_me += 1
+    return pending_for_me
 
 
 @router.get("/summary", response_model=DashboardSummaryResponse, status_code=status.HTTP_200_OK)
@@ -23,6 +45,7 @@ def get_dashboard_summary(
 ) -> DashboardSummaryResponse:
     departments_count = int(db.execute(select(func.count(Department.id))).scalar_one())
     documents_count = int(db.execute(select(func.count(Document.id))).scalar_one())
+    pending_endorsements_count = _count_my_pending_endorsements(db, current_user)
     active_rooms_count = int(
         db.execute(select(func.count(MeetingRoom.id)).where(MeetingRoom.is_active.is_(True))).scalar_one()
     )
@@ -91,6 +114,7 @@ def get_dashboard_summary(
         users_count=users_count,
         active_users_count=active_users_count,
         documents_count=documents_count,
+        pending_endorsements_count=pending_endorsements_count,
         pending_leaves_count=pending_leaves_count,
         my_leaves_count=my_leaves_count,
         active_rooms_count=active_rooms_count,

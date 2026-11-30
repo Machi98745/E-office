@@ -1,9 +1,11 @@
-import { useCallback, useEffect, useMemo, useState, type FormEvent } from "react";
+import { useCallback, useEffect, useMemo, useState, type ChangeEvent, type FormEvent } from "react";
 import {
   AlertCircle,
   CalendarClock,
   Check,
+  Paperclip,
   Plus,
+  Upload,
   X,
   XCircle,
 } from "lucide-react";
@@ -18,6 +20,7 @@ import {
 } from "../api/client";
 import { Layout } from "../components/Layout";
 import { EmptyState } from "../components/ui/EmptyState";
+import { FilePreviewModal } from "../components/ui/FilePreviewModal";
 import { Modal } from "../components/ui/Modal";
 import { KpiSkeleton, TableSkeleton } from "../components/ui/Skeleton";
 import { StatusBadge, type BadgeTone } from "../components/ui/StatusBadge";
@@ -59,14 +62,18 @@ export function LeavesPage() {
   const [startDate, setStartDate] = useState("");
   const [endDate, setEndDate] = useState("");
   const [reason, setReason] = useState("");
+  const [attachmentUrl, setAttachmentUrl] = useState<string | null>(null);
+  const [attachmentName, setAttachmentName] = useState<string | null>(null);
+  const [uploadingFile, setUploadingFile] = useState(false);
   const [formError, setFormError] = useState<string | null>(null);
   const [submitting, setSubmitting] = useState(false);
 
-  // Decision Modal (Approve / Reject)
+  // Decision Modal & File Preview Modal
   const [decidingLeave, setDecidingLeave] = useState<LeaveRequestItem | null>(null);
   const [decisionType, setDecisionType] = useState<"APPROVED" | "REJECTED">("APPROVED");
   const [decisionComment, setDecisionComment] = useState("");
   const [deciding, setDeciding] = useState(false);
+  const [previewTarget, setPreviewTarget] = useState<{ url: string; title: string } | null>(null);
 
   const loadData = useCallback(
     async (manual = false) => {
@@ -105,6 +112,30 @@ export function LeavesPage() {
   }, [loadData]);
 
   const previewDays = useMemo(() => calcDays(startDate, endDate), [startDate, endDate]);
+  const selectedLeaveType = useMemo(
+    () => leaveTypes.find((lt) => lt.id === leaveTypeId) ?? null,
+    [leaveTypes, leaveTypeId],
+  );
+
+  async function handleUploadAttachment(event: ChangeEvent<HTMLInputElement>) {
+    const file = event.target.files?.[0];
+    if (!file) return;
+    setUploadingFile(true);
+    try {
+      const uploaded = await apiClient.uploadFile(file);
+      setAttachmentUrl(uploaded.file_url);
+      setAttachmentName(uploaded.original_name);
+      toast.success("แนบเอกสารประกอบใบลาแล้ว", uploaded.original_name);
+    } catch (err) {
+      toast.error(
+        "อัปโหลดไฟล์ไม่สำเร็จ",
+        err instanceof ApiError ? err.detail : "รองรับเฉพาะ PDF/PNG/JPG ไม่เกิน 10 MB",
+      );
+    } finally {
+      setUploadingFile(false);
+      event.target.value = "";
+    }
+  }
 
   async function handleCreateLeave(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
@@ -124,12 +155,15 @@ export function LeavesPage() {
         start_date: startDate,
         end_date: endDate,
         reason: reason.trim(),
+        attachment_url: attachmentUrl,
       });
       toast.success("ยื่นคำขอลาเรียบร้อยแล้ว", `จำนวน ${previewDays} วัน (สถานะรออนุมัติ)`);
       setCreateOpen(false);
       setStartDate("");
       setEndDate("");
       setReason("");
+      setAttachmentUrl(null);
+      setAttachmentName(null);
       await loadData(false);
     } catch (err) {
       const msg = err instanceof ApiError ? err.detail : "ไม่สามารถยื่นใบลาได้";
@@ -157,7 +191,7 @@ export function LeavesPage() {
       });
       toast.success(
         decisionType === "APPROVED" ? "อนุมัติใบลาเรียบร้อยแล้ว" : "ปฏิเสธใบลาเรียบร้อยแล้ว",
-        `${decidingLeave.employee?.full_name ?? "พนักงาน"} (${decidingLeave.total_days} วัน)`,
+        `${decidingLeave.employee?.full_name ?? "บุคลากร"} (${decidingLeave.total_days} วัน)`,
       );
       setDecidingLeave(null);
       await loadData(false);
@@ -196,19 +230,17 @@ export function LeavesPage() {
   return (
     <Layout onRefresh={() => void loadData(true)} isRefreshing={refreshing}>
       <div className="stack-lg">
-        {/* Leave Balances KPI */}
+        {/* Leave Balances KPI (4 University Leave Types) */}
         {loading ? (
-          <KpiSkeleton count={3} />
+          <KpiSkeleton count={4} />
         ) : (
-          <section className="kpi-grid cols-3" aria-label="สิทธิ์วันลาคงเหลือประจำปี">
+          <section className="kpi-grid" aria-label="สิทธิ์วันลาคงเหลือตามระเบียบมหาวิทยาลัย">
             {balances.map((b) => (
               <article key={b.leave_type.id} className="surface-card kpi-card">
                 <div className="kpi-top">
-                  <span className="kpi-label">
-                    {b.leave_type.name} ({b.leave_type.code})
-                  </span>
+                  <span className="kpi-label">{b.leave_type.name}</span>
                   <StatusBadge
-                    label={`คงเหลือ ${b.remaining_days} วัน`}
+                    label={`เหลือ ${b.remaining_days} วัน`}
                     tone={b.remaining_days > 0 ? "approved" : "rejected"}
                   />
                 </div>
@@ -217,7 +249,8 @@ export function LeavesPage() {
                   <span className="kpi-unit">/ {b.max_days_per_year} วัน</span>
                 </div>
                 <div className="kpi-foot">
-                  ใช้ไปแล้ว {b.used_days} วัน • รออนุมัติ {b.pending_days} วัน
+                  ใช้ไป {b.used_days} วัน • รออนุมัติ {b.pending_days} วัน
+                  {b.leave_type.requires_document ? " • แนบเอกสาร" : ""}
                 </div>
               </article>
             ))}
@@ -231,8 +264,8 @@ export function LeavesPage() {
               <h2 className="card-title">รายการคำขอลา ({leaves.length})</h2>
               <p className="card-subtitle">
                 {user?.role === "STAFF"
-                  ? "แสดงประวัติการยื่นใบลาของคุณทั้งหมด"
-                  : "ตรวจสอบและอนุมัติคำขอลาของพนักงานในขอบเขตสิทธิ์"}
+                  ? "ประวัติการยื่นใบลาของท่านพร้อมสถานะการอนุมัติ"
+                  : "ตรวจสอบและอนุมัติคำขอลาของอาจารย์และบุคลากรในสังกัด"}
               </p>
             </div>
             <button
@@ -244,7 +277,7 @@ export function LeavesPage() {
               }}
             >
               <Plus size={16} />
-              <span>ยื่นใบลาใหม่</span>
+              <span>ยื่นใบลาออนไลน์</span>
             </button>
           </div>
 
@@ -257,7 +290,7 @@ export function LeavesPage() {
                     className={`seg-btn ${scopeFilter === "all" ? "active" : ""}`}
                     onClick={() => setScopeFilter("all")}
                   >
-                    {user.role === "ADMIN" ? "ทั้งหมดในองค์กร" : "ทีมและแผนกของฉัน"}
+                    {user.role === "ADMIN" ? "ทั้งหมดในมหาวิทยาลัย" : "คณะและหน่วยงานของฉัน"}
                   </button>
                   <button
                     type="button"
@@ -296,7 +329,7 @@ export function LeavesPage() {
           </div>
 
           {loading ? (
-            <TableSkeleton rows={4} columns={6} />
+            <TableSkeleton rows={4} columns={7} />
           ) : leaves.length === 0 ? (
             <EmptyState
               icon={<CalendarClock size={24} />}
@@ -322,7 +355,7 @@ export function LeavesPage() {
                     onClick={() => setCreateOpen(true)}
                   >
                     <Plus size={16} />
-                    <span>ยื่นใบลาใหม่</span>
+                    <span>ยื่นใบลาออนไลน์</span>
                   </button>
                 )
               }
@@ -333,10 +366,10 @@ export function LeavesPage() {
                 <thead>
                   <tr>
                     <th>ผู้ยื่นลา</th>
-                    <th>ประเภท</th>
+                    <th>ประเภทการลา</th>
                     <th>ช่วงวันที่</th>
                     <th>จำนวนวัน</th>
-                    <th>เหตุผล / ความเห็นผู้อนุมัติ</th>
+                    <th>เหตุผล / เอกสารแนบ</th>
                     <th>สถานะ</th>
                     <th className="text-right">จัดการ</th>
                   </tr>
@@ -349,7 +382,10 @@ export function LeavesPage() {
                         <td>
                           <div className="cell-primary">{leave.employee?.full_name ?? "—"}</div>
                           <div className="cell-secondary">
-                            {leave.employee?.department?.code ?? leave.employee?.email ?? ""}
+                            {leave.employee?.job_title ||
+                              leave.employee?.department?.name ||
+                              leave.employee?.email ||
+                              ""}
                           </div>
                         </td>
                         <td className="nowrap">
@@ -365,8 +401,25 @@ export function LeavesPage() {
                           <div className="cell-primary">{leave.reason}</div>
                           {leave.approver_comment && (
                             <div className="cell-secondary">
-                              ผู้อนุมัติ ({leave.approver?.full_name ?? "—"}): {leave.approver_comment}
+                              ผู้อนุมัติ ({leave.approver?.full_name ?? "—"}):{" "}
+                              {leave.approver_comment}
                             </div>
+                          )}
+                          {leave.attachment_url && (
+                            <button
+                              type="button"
+                              className="btn-link"
+                              style={{ marginTop: 4 }}
+                              onClick={() =>
+                                setPreviewTarget({
+                                  url: leave.attachment_url!,
+                                  title: `ไฟล์แนบใบลา — ${leave.employee?.full_name ?? ""}`,
+                                })
+                              }
+                            >
+                              <Paperclip size={13} />
+                              <span>เปิดดูไฟล์แนบ</span>
+                            </button>
                           )}
                         </td>
                         <td>
@@ -420,7 +473,7 @@ export function LeavesPage() {
           onClose={() => setCreateOpen(false)}
           variant="drawer"
           title="ยื่นคำขอลาออนไลน์"
-          subtitle="ระบบจะตรวจสอบวันลาซ้อนและสิทธิ์วันลาคงเหลือให้อัตโนมัติ"
+          subtitle="ตรวจสอบสิทธิ์วันลาคงเหลือและวันลาซ้อนอัตโนมัติ พร้อมแนบใบรับรองแพทย์/หนังสือเชิญ"
         >
           <form className="form-stack" onSubmit={(e) => void handleCreateLeave(e)}>
             {formError && (
@@ -439,7 +492,7 @@ export function LeavesPage() {
               >
                 {leaveTypes.map((lt) => (
                   <option key={lt.id} value={lt.id}>
-                    {lt.name} ({lt.code}) — สูงสุด {lt.max_days_per_year} วัน/ปี
+                    {lt.name} — สูงสุด {lt.max_days_per_year} วัน/ปี
                   </option>
                 ))}
               </select>
@@ -485,11 +538,50 @@ export function LeavesPage() {
                 className="textarea-input"
                 required
                 rows={3}
-                placeholder="ระบุเหตุผลการลาและรายละเอียดผู้รับผิดชอบงานแทน (ถ้ามี)"
+                placeholder="ระบุเหตุผลการลาและอาจารย์/บุคลากรผู้ปฏิบัติหน้าที่แทน (ถ้ามี)"
                 value={reason}
                 onChange={(e) => setReason(e.target.value)}
               />
             </label>
+
+            <div className="field">
+              <span>
+                เอกสารประกอบ (ใบรับรองแพทย์ / หนังสือเชิญไปราชการ)
+                {selectedLeaveType?.requires_document ? " — แนะนำให้แนบ" : " (ไม่บังคับ)"}
+              </span>
+              <div className="upload-box">
+                <label className="btn btn-secondary btn-sm upload-trigger">
+                  <Upload size={14} />
+                  <span>{uploadingFile ? "กำลังอัปโหลด..." : "เลือกไฟล์ PDF / รูปภาพ"}</span>
+                  <input
+                    type="file"
+                    accept=".pdf,.png,.jpg,.jpeg,application/pdf,image/png,image/jpeg"
+                    disabled={uploadingFile}
+                    onChange={(e) => void handleUploadAttachment(e)}
+                    hidden
+                  />
+                </label>
+                {attachmentName ? (
+                  <div className="upload-meta">
+                    <Paperclip size={14} />
+                    <span>{attachmentName}</span>
+                    <button
+                      type="button"
+                      className="icon-btn subtle"
+                      aria-label="ลบไฟล์แนบ"
+                      onClick={() => {
+                        setAttachmentUrl(null);
+                        setAttachmentName(null);
+                      }}
+                    >
+                      <X size={14} />
+                    </button>
+                  </div>
+                ) : (
+                  <span className="muted-sm">ยังไม่ได้แนบไฟล์</span>
+                )}
+              </div>
+            </div>
 
             <div className="drawer-actions">
               <button
@@ -499,7 +591,11 @@ export function LeavesPage() {
               >
                 ยกเลิก
               </button>
-              <button type="submit" className="btn btn-primary" disabled={submitting}>
+              <button
+                type="submit"
+                className="btn btn-primary"
+                disabled={submitting || uploadingFile}
+              >
                 {submitting ? "กำลังส่งคำขอ..." : "ส่งคำขอลา"}
               </button>
             </div>
@@ -520,13 +616,13 @@ export function LeavesPage() {
         >
           <form className="form-stack" onSubmit={(e) => void handleDecisionSubmit(e)}>
             <label className="field">
-              <span>ความเห็นผู้อนุมัติ (ไม่บังคับ)</span>
+              <span>ความเห็นผู้บังคับบัญชา (ไม่บังคับ)</span>
               <textarea
                 className="textarea-input"
                 rows={3}
                 placeholder={
                   decisionType === "APPROVED"
-                    ? "เช่น อนุมัติเรียบร้อย พักผ่อนให้เต็มที่"
+                    ? "เช่น อนุมัติเรียบร้อย ประสานผู้สอนแทนแล้ว"
                     : "ระบุเหตุผลที่ไม่อนุมัติ..."
                 }
                 value={decisionComment}
@@ -556,6 +652,12 @@ export function LeavesPage() {
             </div>
           </form>
         </Modal>
+
+        <FilePreviewModal
+          fileUrl={previewTarget?.url ?? null}
+          title={previewTarget?.title}
+          onClose={() => setPreviewTarget(null)}
+        />
       </div>
     </Layout>
   );

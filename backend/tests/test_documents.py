@@ -13,7 +13,7 @@ def test_document_auto_numbering_and_list_filters(
     sh = auth_headers(staff_tokens["access_token"])
     mgr_id = manager_tokens["user"]["id"]
 
-    # Create 2 consecutive INTERNAL documents -> INT-YYYY-0001, INT-YYYY-0002
+    # Create 2 consecutive INTERNAL documents -> ภายใน-YYYY-0001, ภายใน-YYYY-0002 (BE year)
     r1 = client.post(
         "/api/v1/documents",
         headers=sh,
@@ -21,15 +21,19 @@ def test_document_auto_numbering_and_list_filters(
             "doc_type": "INTERNAL",
             "title": "Internal Memo Alpha",
             "description": "Quarterly sync notes",
-            "priority": "URGENT",
+            "priority": "VERY_URGENT",
+            "confidentiality": "CONFIDENTIAL",
             "status": "DRAFT",
             "recipient_user_ids": [mgr_id],
         },
     )
     assert r1.status_code == 201, r1.text
     d1 = r1.json()
-    assert d1["doc_number"].startswith("INT-")
+    assert d1["doc_number"].startswith("ภายใน-")
     assert d1["doc_number"].endswith("-0001")
+    assert d1["official_book_no"]
+    assert d1["priority"] == "VERY_URGENT"
+    assert d1["confidentiality"] == "CONFIDENTIAL"
     assert d1["status"] == "DRAFT"
     assert len(d1["recipients"]) == 1
 
@@ -45,11 +49,12 @@ def test_document_auto_numbering_and_list_filters(
     )
     assert r2.status_code == 201, r2.text
     d2 = r2.json()
+    assert d2["doc_number"].startswith("ภายใน-")
     assert d2["doc_number"].endswith("-0002")
     assert d2["doc_number"] != d1["doc_number"]
 
     # Filter by priority & search query
-    filtered = client.get("/api/v1/documents?priority=URGENT&q=Alpha", headers=sh)
+    filtered = client.get("/api/v1/documents?priority=VERY_URGENT&q=Alpha", headers=sh)
     assert filtered.status_code == 200
     assert len(filtered.json()) == 1
     assert filtered.json()[0]["id"] == d1["id"]
@@ -79,7 +84,7 @@ def test_document_send_recipient_actions_status_and_audit(
     )
     assert created.status_code == 201
     doc_id = created.json()["id"]
-    assert created.json()["doc_number"].startswith("OUT-")
+    assert created.json()["doc_number"].startswith("ส่ง-")
 
     # Send document to Manager
     sent = client.post(

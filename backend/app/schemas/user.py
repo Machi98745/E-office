@@ -43,6 +43,7 @@ class UserDirectoryItem(BaseModel):
     id: UUID
     email: str
     full_name: str
+    job_title: str | None = None
     role: UserRole
     department: DepartmentResponse | None = None
 
@@ -53,6 +54,7 @@ class UserResponse(BaseModel):
     id: UUID
     email: str
     full_name: str
+    job_title: str | None = None
     role: UserRole
     department_id: UUID | None = None
     manager_id: UUID | None = None
@@ -66,6 +68,7 @@ class UserCreate(BaseModel):
     email: NormalizedEmail
     password: str = Field(min_length=8, max_length=128)
     full_name: str = Field(min_length=1, max_length=255)
+    job_title: str | None = Field(default=None, max_length=150)
     role: UserRole = UserRole.STAFF
     department_id: UUID | None = None
     manager_id: UUID | None = None
@@ -79,9 +82,18 @@ class UserCreate(BaseModel):
             raise ValueError("Full name must not be blank")
         return cleaned
 
+    @field_validator("job_title")
+    @classmethod
+    def normalize_job_title(cls, value: str | None) -> str | None:
+        if value is None:
+            return None
+        cleaned = value.strip()
+        return cleaned or None
+
 
 class UserUpdate(BaseModel):
     full_name: str | None = Field(default=None, min_length=1, max_length=255)
+    job_title: str | None = Field(default=None, max_length=150)
     role: UserRole | None = None
     department_id: UUID | None = None
     manager_id: UUID | None = None
@@ -96,3 +108,11 @@ class UserUpdate(BaseModel):
         if not cleaned:
             raise ValueError("Full name must not be blank")
         return cleaned
+
+    @field_validator("job_title")
+    @classmethod
+    def normalize_job_title(cls, value: str | None) -> str | None:
+        if value is None:
+            return None
+        cleaned = value.strip()
+        return cleaned or None

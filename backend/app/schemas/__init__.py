@@ -17,6 +17,8 @@ from app.schemas.common import HealthResponse, MessageResponse
 from app.schemas.dashboard import DashboardSummaryResponse
 from app.schemas.document import (
     DocumentCreate,
+    DocumentEndorsementActionRequest,
+    DocumentEndorsementResponse,
     DocumentRecipientActionRequest,
     DocumentRecipientResponse,
     DocumentResponse,

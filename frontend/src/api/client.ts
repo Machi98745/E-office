@@ -1,8 +1,17 @@
 export type UserRole = "ADMIN" | "MANAGER" | "STAFF";
 export type DocumentType = "INCOMING" | "OUTGOING" | "INTERNAL";
-export type DocumentPriority = "NORMAL" | "URGENT" | "CRITICAL";
-export type DocumentStatus = "DRAFT" | "SENT" | "RECEIVED" | "COMPLETED" | "ARCHIVED";
+export type DocumentPriority = "NORMAL" | "URGENT" | "VERY_URGENT" | "CRITICAL";
+export type DocumentConfidentiality = "NORMAL" | "CONFIDENTIAL" | "SECRET";
+export type DocumentStatus =
+  | "DRAFT"
+  | "SENT"
+  | "PENDING_APPROVAL"
+  | "RECEIVED"
+  | "COMPLETED"
+  | "REJECTED"
+  | "ARCHIVED";
 export type RecipientStatus = "PENDING" | "READ" | "ACKNOWLEDGED" | "FORWARDED";
+export type EndorsementAction = "PENDING" | "ENDORSED" | "APPROVED" | "REJECTED" | "RETURNED";
 export type LeaveStatus = "PENDING" | "APPROVED" | "REJECTED" | "CANCELLED";
 export type BookingStatus = "CONFIRMED" | "CANCELLED";
 
@@ -17,6 +26,7 @@ export interface UserDirectoryItem {
   id: string;
   email: string;
   full_name: string;
+  job_title: string | null;
   role: UserRole;
   department?: Department | null;
 }
@@ -25,6 +35,7 @@ export interface User {
   id: string;
   email: string;
   full_name: string;
+  job_title: string | null;
   role: UserRole;
   department_id: string | null;
   manager_id: string | null;
@@ -38,6 +49,7 @@ export interface UserCreatePayload {
   email: string;
   password: string;
   full_name: string;
+  job_title?: string | null;
   role: UserRole;
   department_id?: string | null;
   manager_id?: string | null;
@@ -46,6 +58,7 @@ export interface UserCreatePayload {
 
 export interface UserUpdatePayload {
   full_name?: string;
+  job_title?: string | null;
   role?: UserRole;
   department_id?: string | null;
   manager_id?: string | null;
@@ -69,11 +82,19 @@ export interface HealthResponse {
   database: string;
 }
 
+export interface FileUploadResponse {
+  file_url: string;
+  original_name: string;
+  content_type: string;
+  size: number;
+}
+
 export interface DashboardSummary {
   departments_count: number;
   users_count: number;
   active_users_count: number;
   documents_count: number;
+  pending_endorsements_count: number;
   pending_leaves_count: number;
   my_leaves_count: number;
   active_rooms_count: number;
@@ -92,13 +113,29 @@ export interface DocumentRecipient {
   recipient_user?: UserDirectoryItem | null;
 }
 
+export interface DocumentEndorsement {
+  id: string;
+  document_id: string;
+  step_order: number;
+  signer_id: string;
+  signer_name: string | null;
+  signer_title: string | null;
+  signer_role: UserRole | null;
+  action: EndorsementAction;
+  comment: string | null;
+  acted_at: string | null;
+  created_at: string;
+}
+
 export interface DocumentItem {
   id: string;
   doc_number: string;
+  official_book_no: string | null;
   doc_type: DocumentType;
   title: string;
   description: string | null;
   priority: DocumentPriority;
+  confidentiality: DocumentConfidentiality;
   status: DocumentStatus;
   file_url: string | null;
   sender_id: string;
@@ -111,19 +148,23 @@ export interface DocumentItem {
   from_department?: Department | null;
   to_department?: Department | null;
   recipients: DocumentRecipient[];
+  endorsements: DocumentEndorsement[];
 }
 
 export interface DocumentCreatePayload {
   doc_type: DocumentType;
   title: string;
+  official_book_no?: string | null;
   description?: string | null;
   priority?: DocumentPriority;
-  status?: "DRAFT" | "SENT";
+  confidentiality?: DocumentConfidentiality;
+  status?: "DRAFT" | "SENT" | "PENDING_APPROVAL";
   from_department_id?: string | null;
   to_department_id?: string | null;
   external_org?: string | null;
   file_url?: string | null;
   recipient_user_ids?: string[];
+  endorser_user_ids?: string[];
 }
 
 export interface LeaveType {
@@ -337,7 +378,8 @@ export async function apiRequest<T>(path: string, options: RequestOptions = {}):
   const { auth = true, retryOnUnauthorized = true, headers, ...rest } = options;
   const mergedHeaders = new Headers(headers);
 
-  if (rest.body && !mergedHeaders.has("Content-Type")) {
+  const isFormData = typeof FormData !== "undefined" && rest.body instanceof FormData;
+  if (rest.body && !isFormData && !mergedHeaders.has("Content-Type")) {
     mergedHeaders.set("Content-Type", "application/json");
   }
   if (auth) {
@@ -368,6 +410,41 @@ export async function apiRequest<T>(path: string, options: RequestOptions = {}):
     return undefined as T;
   }
   return (await response.json()) as T;
+}
+
+async function fetchAuthenticatedFile(
+  fileUrl: string,
+  retryOnUnauthorized = true,
+): Promise<{ blobUrl: string; contentType: string; filename: string }> {
+  const targetUrl = fileUrl.startsWith("http")
+    ? fileUrl
+    : fileUrl.startsWith("/api/")
+      ? fileUrl
+      : `${API_BASE}${fileUrl.startsWith("/") ? "" : "/"}${fileUrl}`;
+
+  const headers = new Headers();
+  const token = tokenStorage.getAccessToken();
+  if (token) {
+    headers.set("Authorization", `Bearer ${token}`);
+  }
+
+  const response = await fetch(targetUrl, { headers });
+  if (response.status === 401 && retryOnUnauthorized) {
+    const refreshed = await tryRefreshTokens();
+    if (refreshed) {
+      return fetchAuthenticatedFile(fileUrl, false);
+    }
+  }
+  if (!response.ok) {
+    const detail = await extractErrorDetail(response);
+    throw new ApiError(response.status, detail);
+  }
+
+  const blob = await response.blob();
+  const contentType = response.headers.get("Content-Type") ?? blob.type ?? "application/octet-stream";
+  const filename = targetUrl.split("/").pop() || "attachment";
+  const blobUrl = URL.createObjectURL(blob);
+  return { blobUrl, contentType, filename };
 }
 
 export const apiClient = {
@@ -411,6 +488,19 @@ export const apiClient = {
     return apiRequest<User>("/auth/me");
   },
 
+  uploadFile(file: File): Promise<FileUploadResponse> {
+    const formData = new FormData();
+    formData.append("file", file);
+    return apiRequest<FileUploadResponse>("/files/upload", {
+      method: "POST",
+      body: formData,
+    });
+  },
+
+  fetchFileBlob(fileUrl: string): Promise<{ blobUrl: string; contentType: string; filename: string }> {
+    return fetchAuthenticatedFile(fileUrl);
+  },
+
   getDepartments(): Promise<Department[]> {
     return apiRequest<Department[]>("/departments");
   },
@@ -449,12 +539,14 @@ export const apiClient = {
     doc_type?: DocumentType | "";
     status?: DocumentStatus | "";
     priority?: DocumentPriority | "";
+    confidentiality?: DocumentConfidentiality | "";
     q?: string;
   }): Promise<DocumentItem[]> {
     const qs = new URLSearchParams();
     if (params?.doc_type) qs.set("doc_type", params.doc_type);
     if (params?.status) qs.set("status", params.status);
     if (params?.priority) qs.set("priority", params.priority);
+    if (params?.confidentiality) qs.set("confidentiality", params.confidentiality);
     if (params?.q?.trim()) qs.set("q", params.q.trim());
     const suffix = qs.toString() ? `?${qs.toString()}` : "";
     return apiRequest<DocumentItem[]>(`/documents${suffix}`);
@@ -488,9 +580,23 @@ export const apiClient = {
     });
   },
 
+  endorseDocumentStep(
+    docId: string,
+    stepId: string,
+    payload: {
+      action: "ENDORSED" | "APPROVED" | "REJECTED" | "RETURNED";
+      comment?: string;
+    },
+  ): Promise<DocumentItem> {
+    return apiRequest<DocumentItem>(`/documents/${docId}/endorsements/${stepId}/action`, {
+      method: "POST",
+      body: JSON.stringify(payload),
+    });
+  },
+
   updateDocumentStatus(
     docId: string,
-    status: "SENT" | "RECEIVED" | "COMPLETED" | "ARCHIVED",
+    status: "SENT" | "PENDING_APPROVAL" | "RECEIVED" | "COMPLETED" | "REJECTED" | "ARCHIVED",
   ): Promise<DocumentItem> {
     return apiRequest<DocumentItem>(`/documents/${docId}/status`, {
       method: "POST",

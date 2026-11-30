@@ -7,6 +7,7 @@ interface ModalProps {
   title: string;
   subtitle?: string;
   variant?: "modal" | "drawer";
+  size?: "md" | "lg";
   children: ReactNode;
   footer?: ReactNode;
 }
@@ -17,6 +18,7 @@ export function Modal({
   title,
   subtitle,
   variant = "modal",
+  size = "md",
   children,
   footer,
 }: ModalProps) {
@@ -47,7 +49,7 @@ export function Modal({
         }
       }}
     >
-      <div className={`overlay-panel panel-${variant}`}>
+      <div className={`overlay-panel panel-${variant}${size === "lg" ? " panel-lg" : ""}`}>
         <div className="overlay-header">
           <div>
             <h2 className="overlay-title">{title}</h2>

@@ -7,6 +7,7 @@ import {
   ChevronDown,
   DoorOpen,
   FileText,
+  GraduationCap,
   LayoutDashboard,
   LogOut,
   Menu,
@@ -25,7 +26,7 @@ import {
   type UserRole,
 } from "../api/client";
 import { useAuth } from "../context/AuthContext";
-import { getAuditActionTone, RoleBadge, StatusBadge } from "./ui/StatusBadge";
+import { getAuditActionTone, ROLE_LABELS, RoleBadge, StatusBadge } from "./ui/StatusBadge";
 import { useToast } from "./ui/ToastProvider";
 
 interface NavItem {
@@ -37,21 +38,21 @@ interface NavItem {
 }
 
 const NAV_ITEMS: NavItem[] = [
-  { to: "/", label: "ภาพรวมระบบ", group: "workspace", icon: LayoutDashboard },
-  { to: "/documents", label: "รับ-ส่งเอกสาร", group: "modules", icon: FileText },
-  { to: "/leaves", label: "ยื่นใบลาและอนุมัติ", group: "modules", icon: CalendarClock },
-  { to: "/rooms", label: "จองห้องประชุม", group: "modules", icon: DoorOpen },
+  { to: "/", label: "ภาพรวมมหาวิทยาลัย", group: "workspace", icon: LayoutDashboard },
+  { to: "/documents", label: "สารบรรณ / รับ-ส่งเอกสาร", group: "modules", icon: FileText },
+  { to: "/leaves", label: "ใบลาออนไลน์", group: "modules", icon: CalendarClock },
+  { to: "/rooms", label: "จองห้องประชุมมหาวิทยาลัย", group: "modules", icon: DoorOpen },
   {
     to: "/users",
-    label: "ผู้ใช้และสิทธิ์",
+    label: "บุคลากรและสิทธิ์",
     group: "org",
     icon: Users,
     allowedRoles: ["ADMIN", "MANAGER"],
   },
-  { to: "/departments", label: "แผนกและหน่วยงาน", group: "org", icon: Building2 },
+  { to: "/departments", label: "คณะ / สำนัก / กอง", group: "org", icon: Building2 },
   {
     to: "/audit-logs",
-    label: "ประวัติการทำงาน",
+    label: "ประวัติการทำงาน (Audit Log)",
     group: "security",
     icon: ShieldCheck,
     allowedRoles: ["ADMIN"],
@@ -60,38 +61,38 @@ const NAV_ITEMS: NavItem[] = [
 
 const GROUP_LABELS: Record<NavItem["group"], string> = {
   workspace: "พื้นที่ทำงาน",
-  modules: "โมดูลสำนักงาน",
-  org: "องค์กรและบุคลากร",
-  security: "ความปลอดภัย",
+  modules: "ระบบสารบรรณและงานบริหาร",
+  org: "โครงสร้างมหาวิทยาลัย",
+  security: "ความปลอดภัยและตรวจสอบ",
 };
 
 const ROUTE_META: Record<string, { title: string; subtitle: string }> = {
   "/": {
-    title: "ภาพรวมระบบ",
-    subtitle: "สรุปตัวเลขสำคัญและสถานะการทำงานจริงของทั้ง 4 โมดูล",
+    title: "ภาพรวมระบบ UniOffice",
+    subtitle: "ระบบ e-Office มหาวิทยาลัย — สารบรรณอิเล็กทรอนิกส์ ใบลา และจองห้องประชุม",
   },
   "/documents": {
-    title: "รับ-ส่งเอกสาร (Documents)",
-    subtitle: "ออกเลขที่เอกสารอัตโนมัติ (IN/OUT/INT) ส่งเอกสาร และติดตามผู้รับ",
+    title: "สารบรรณอิเล็กทรอนิกส์ (รับ-ส่งเอกสาร & เกษียณหนังสือ)",
+    subtitle: "ออกเลขทะเบียน พ.ศ. และเลขที่หนังสือ อว พร้อมแนบ PDF และเสนอลงนามหลายลำดับขั้น",
   },
   "/leaves": {
-    title: "ยื่นใบลาและอนุมัติ (Leave Requests)",
-    subtitle: "ตรวจสอบโควตา ยื่นคำขอลาออนไลน์ และอนุมัติตามสายบังคับบัญชา",
+    title: "ระบบใบลาออนไลน์ตามระเบียบมหาวิทยาลัย",
+    subtitle: "ลาป่วย ลากิจส่วนตัว ลาพักผ่อน ลาไปราชการ พร้อมแนบเอกสารและอนุมัติตามสายบังคับบัญชา",
   },
   "/rooms": {
-    title: "จองห้องประชุม (Meeting Rooms)",
-    subtitle: "จองห้องประชุมพร้อมระบบป้องกันเวลาชนกันระดับฐานข้อมูล",
+    title: "จองห้องประชุมมหาวิทยาลัย",
+    subtitle: "ตรวจสอบตารางว่างและจองห้องประชุมพร้อมป้องกันเวลาชนกันระดับฐานข้อมูล",
   },
   "/users": {
-    title: "ผู้ใช้และสิทธิ์ (Users & RBAC)",
-    subtitle: "ค้นหา กรอง และจัดการบัญชีผู้ใช้ตามบทบาท Admin / Manager / Staff",
+    title: "บุคลากรและสิทธิ์การใช้งาน",
+    subtitle: "จัดการบัญชีอาจารย์ เจ้าหน้าที่ ผู้บริหาร และตำแหน่งทางวิชาการ/บริหาร",
   },
   "/departments": {
-    title: "แผนกและหน่วยงาน",
-    subtitle: "โครงสร้างแผนกทั้งหมดในระบบ e-Office",
+    title: "คณะ / สำนัก / กอง",
+    subtitle: "โครงสร้างหน่วยงานภายในมหาวิทยาลัยที่เชื่อมโยงกับสารบรรณและบุคลากร",
   },
   "/audit-logs": {
-    title: "ประวัติการทำงาน (Audit Log)",
+    title: "ประวัติการทำงานระบบ (Audit Log)",
     subtitle: "บันทึกกิจกรรมสำคัญทั้งหมดในระบบสำหรับการตรวจสอบย้อนหลัง",
   },
 };
@@ -99,7 +100,10 @@ const ROUTE_META: Record<string, { title: string; subtitle: string }> = {
 const SIDEBAR_STORAGE_KEY = "eoffice_sidebar_collapsed";
 
 function getInitials(name: string): string {
-  const parts = name.trim().split(/\s+/).filter(Boolean);
+  const cleaned = name
+    .replace(/^(ศ\.ดร\.|รศ\.ดร\.|ผศ\.ดร\.|ดร\.|อ\.|นาย|นางสาว|นาง)\s*/g, "")
+    .trim();
+  const parts = cleaned.split(/\s+/).filter(Boolean);
   if (parts.length === 0) return "U";
   if (parts.length === 1) return parts[0].slice(0, 2).toUpperCase();
   return `${parts[0][0]}${parts[parts.length - 1][0]}`.toUpperCase();
@@ -145,7 +149,7 @@ export function Layout({ onRefresh, isRefreshing = false, children }: LayoutProp
         setRecentLogs([]);
       }
     } catch {
-      // Topbar metadata is best-effort
+      // Best-effort metadata
     }
   }, [user]);
 
@@ -213,13 +217,15 @@ export function Layout({ onRefresh, isRefreshing = false, children }: LayoutProp
               navigate("/");
               setMobileOpen(false);
             }}
-            title="E-Office System"
+            title="UniOffice — ระบบ e-Office มหาวิทยาลัย"
           >
-            <span className="brand-mark">eO</span>
+            <span className="brand-mark">
+              <GraduationCap size={19} />
+            </span>
             {!collapsed && (
               <span className="brand-copy">
-                <span className="brand-title">E-Office</span>
-                <span className="brand-subtitle">Modern Workspace</span>
+                <span className="brand-title">UniOffice</span>
+                <span className="brand-subtitle">ระบบ e-Office มหาวิทยาลัย</span>
               </span>
             )}
           </button>
@@ -281,7 +287,7 @@ export function Layout({ onRefresh, isRefreshing = false, children }: LayoutProp
               <div className="sidebar-user-info">
                 <div className="sidebar-user-name">{user.full_name}</div>
                 <div className="sidebar-user-dept">
-                  {user.department ? user.department.code : user.role}
+                  {user.job_title || (user.department ? user.department.name : ROLE_LABELS[user.role])}
                 </div>
               </div>
             )}
@@ -382,7 +388,8 @@ export function Layout({ onRefresh, isRefreshing = false, children }: LayoutProp
                           <StatusBadge label="เชื่อมต่อฐานข้อมูลแล้ว" tone="approved" />
                         </div>
                         <div className="notif-meta">
-                          เข้าใช้งานด้วยสิทธิ์ {user.role} — ข้อมูลทุกโมดูลบันทึกจริงใน PostgreSQL
+                          เข้าใช้งานด้วยสิทธิ์ {ROLE_LABELS[user.role]} — ข้อมูลทุกโมดูลบันทึกจริงใน
+                          PostgreSQL
                         </div>
                       </div>
                     )}
@@ -421,7 +428,9 @@ export function Layout({ onRefresh, isRefreshing = false, children }: LayoutProp
                 </span>
                 <span className="profile-trigger-text desktop-only">
                   <span className="profile-name">{user.full_name}</span>
-                  <span className="profile-role">{user.role}</span>
+                  <span className="profile-role">
+                    {user.job_title || ROLE_LABELS[user.role]}
+                  </span>
                 </span>
                 <ChevronDown size={15} className="muted-icon desktop-only" />
               </button>
@@ -445,7 +454,11 @@ export function Layout({ onRefresh, isRefreshing = false, children }: LayoutProp
                   </div>
                   <div className="popover-divider" />
                   <div className="profile-popover-info">
-                    <span>แผนก</span>
+                    <span>ตำแหน่ง</span>
+                    <strong>{user.job_title ?? "—"}</strong>
+                  </div>
+                  <div className="profile-popover-info">
+                    <span>คณะ / สำนัก / กอง</span>
                     <strong>
                       {user.department
                         ? `${user.department.code} — ${user.department.name}`

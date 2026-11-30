@@ -12,7 +12,8 @@ services:
     volumes:
       - postgres_data:/var/lib/postgresql/data
       - ./supabase/migrations/001_initial_schema.sql:/docker-entrypoint-initdb.d/01_initial_schema.sql:ro
-      - ./supabase/seed.sql:/docker-entrypoint-initdb.d/02_seed.sql:ro
+      - ./supabase/migrations/002_university_eoffice.sql:/docker-entrypoint-initdb.d/02_university_eoffice.sql:ro
+      - ./supabase/seed.sql:/docker-entrypoint-initdb.d/03_seed.sql:ro
     healthcheck:
       test: ["CMD-SHELL", "pg_isready -U ${POSTGRES_USER:-eoffice} -d ${POSTGRES_DB:-eoffice}"]
       interval: 5s
@@ -36,9 +37,12 @@ services:
       ACCESS_TOKEN_EXPIRE_MINUTES: ${ACCESS_TOKEN_EXPIRE_MINUTES:-30}
       REFRESH_TOKEN_EXPIRE_DAYS: ${REFRESH_TOKEN_EXPIRE_DAYS:-7}
       CORS_ORIGINS: ${CORS_ORIGINS:-http://localhost:5173,http://localhost:3080}
+      UPLOAD_DIR: /app/uploads
       SUPABASE_URL: ${SUPABASE_URL:-}
       SUPABASE_ANON_KEY: ${SUPABASE_ANON_KEY:-}
       SUPABASE_SERVICE_ROLE_KEY: ${SUPABASE_SERVICE_ROLE_KEY:-}
+    volumes:
+      - uploads_data:/app/uploads
     ports:
       - "${BACKEND_PORT:-8000}:8000"
     command: >
@@ -70,3 +74,4 @@ services:
 
 volumes:
   postgres_data:
+  uploads_data:

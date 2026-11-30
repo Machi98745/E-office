@@ -7,6 +7,7 @@ from app.api.v1 import (
     dashboard,
     departments,
     documents,
+    files,
     health,
     leaves,
     users,
@@ -21,4 +22,5 @@ api_router.include_router(departments.router)
 api_router.include_router(documents.router)
 api_router.include_router(leaves.router)
 api_router.include_router(bookings.router)
+api_router.include_router(files.router)
 api_router.include_router(audit_logs.router)

@@ -1,6 +1,6 @@
 -- =============================================================================
--- E-Office System — Initial PostgreSQL / Supabase-Compatible Schema
--- Migration: 001_initial_schema.sql
+-- UniOffice (Thai University e-Office System) — PostgreSQL / Supabase Schema
+-- Migration: 001_initial_schema.sql (12 Tables)
 -- =============================================================================
 
 CREATE EXTENSION IF NOT EXISTS pgcrypto;
@@ -20,7 +20,7 @@ END;
 $$;
 
 -- -----------------------------------------------------------------------------
--- 1. departments
+-- 1. departments (คณะ / สำนัก / กอง / หน่วยงาน)
 -- -----------------------------------------------------------------------------
 CREATE TABLE IF NOT EXISTS departments (
     id          UUID PRIMARY KEY DEFAULT gen_random_uuid(),
@@ -37,6 +37,7 @@ CREATE TABLE IF NOT EXISTS users (
     email         VARCHAR(255) NOT NULL UNIQUE,
     password_hash TEXT         NOT NULL,
     full_name     VARCHAR(255) NOT NULL,
+    job_title     VARCHAR(150),
     role          VARCHAR(20)  NOT NULL DEFAULT 'STAFF',
     department_id UUID         REFERENCES departments(id) ON DELETE SET NULL,
     manager_id    UUID         REFERENCES users(id) ON DELETE SET NULL,
@@ -90,48 +91,57 @@ CREATE TABLE IF NOT EXISTS document_sequences (
 );
 
 -- -----------------------------------------------------------------------------
--- Atomic document number generator: IN-YYYY-NNNN / OUT-YYYY-NNNN / INT-YYYY-NNNN
+-- Atomic Thai Buddhist-Era (พ.ศ.) document number generator:
+--   INCOMING -> รับ-2569-0001
+--   OUTGOING -> ส่ง-2569-0001
+--   INTERNAL -> ภายใน-2569-0001
+-- Converts AD year (< 2400) to Buddhist Era (+543) automatically.
 -- -----------------------------------------------------------------------------
 CREATE OR REPLACE FUNCTION next_document_number(p_doc_type VARCHAR, p_year INT)
 RETURNS VARCHAR
 LANGUAGE plpgsql
 AS $$
 DECLARE
-    v_type   VARCHAR(20);
-    v_prefix VARCHAR(10);
-    v_next   INT;
+    v_type    VARCHAR(20);
+    v_prefix  VARCHAR(20);
+    v_be_year INT;
+    v_next    INT;
 BEGIN
     v_type := UPPER(TRIM(p_doc_type));
 
     CASE v_type
-        WHEN 'INCOMING' THEN v_prefix := 'IN';
-        WHEN 'OUTGOING' THEN v_prefix := 'OUT';
-        WHEN 'INTERNAL' THEN v_prefix := 'INT';
+        WHEN 'INCOMING' THEN v_prefix := 'รับ';
+        WHEN 'OUTGOING' THEN v_prefix := 'ส่ง';
+        WHEN 'INTERNAL' THEN v_prefix := 'ภายใน';
         ELSE
             RAISE EXCEPTION 'Invalid doc_type: %. Expected INCOMING, OUTGOING, or INTERNAL.', p_doc_type;
     END CASE;
 
+    v_be_year := CASE WHEN p_year < 2400 THEN p_year + 543 ELSE p_year END;
+
     INSERT INTO document_sequences (doc_type, year, last_number)
-    VALUES (v_type, p_year, 1)
+    VALUES (v_type, v_be_year, 1)
     ON CONFLICT (doc_type, year)
     DO UPDATE SET last_number = document_sequences.last_number + 1
     RETURNING last_number INTO v_next;
 
-    RETURN v_prefix || '-' || p_year::TEXT || '-' || LPAD(v_next::TEXT, 4, '0');
+    RETURN v_prefix || '-' || v_be_year::TEXT || '-' || LPAD(v_next::TEXT, 4, '0');
 END;
 $$;
 
 -- -----------------------------------------------------------------------------
--- 5. documents
+-- 5. documents (หนังสือราชการ / สารบรรณอิเล็กทรอนิกส์)
 -- -----------------------------------------------------------------------------
 CREATE TABLE IF NOT EXISTS documents (
     id                 UUID PRIMARY KEY DEFAULT gen_random_uuid(),
     doc_number         VARCHAR(50)  NOT NULL UNIQUE,
+    official_book_no   VARCHAR(100),
     doc_type           VARCHAR(20)  NOT NULL,
     title              VARCHAR(255) NOT NULL,
     description        TEXT,
     priority           VARCHAR(20)  NOT NULL DEFAULT 'NORMAL',
-    status             VARCHAR(20)  NOT NULL DEFAULT 'DRAFT',
+    confidentiality    VARCHAR(20)  NOT NULL DEFAULT 'NORMAL',
+    status             VARCHAR(30)  NOT NULL DEFAULT 'DRAFT',
     file_url           TEXT,
     sender_id          UUID         NOT NULL REFERENCES users(id) ON DELETE RESTRICT,
     from_department_id UUID         REFERENCES departments(id) ON DELETE SET NULL,
@@ -139,9 +149,10 @@ CREATE TABLE IF NOT EXISTS documents (
     external_org       VARCHAR(255),
     created_at         TIMESTAMPTZ  NOT NULL DEFAULT NOW(),
     updated_at         TIMESTAMPTZ  NOT NULL DEFAULT NOW(),
-    CONSTRAINT chk_documents_doc_type CHECK (doc_type IN ('INCOMING', 'OUTGOING', 'INTERNAL')),
-    CONSTRAINT chk_documents_priority CHECK (priority IN ('NORMAL', 'URGENT', 'CRITICAL')),
-    CONSTRAINT chk_documents_status   CHECK (status IN ('DRAFT', 'SENT', 'RECEIVED', 'COMPLETED', 'ARCHIVED'))
+    CONSTRAINT chk_documents_doc_type        CHECK (doc_type IN ('INCOMING', 'OUTGOING', 'INTERNAL')),
+    CONSTRAINT chk_documents_priority        CHECK (priority IN ('NORMAL', 'URGENT', 'VERY_URGENT', 'CRITICAL')),
+    CONSTRAINT chk_documents_confidentiality CHECK (confidentiality IN ('NORMAL', 'CONFIDENTIAL', 'SECRET')),
+    CONSTRAINT chk_documents_status          CHECK (status IN ('DRAFT', 'SENT', 'PENDING_APPROVAL', 'RECEIVED', 'COMPLETED', 'REJECTED', 'ARCHIVED'))
 );
 
 CREATE INDEX IF NOT EXISTS idx_documents_doc_type           ON documents (doc_type);
@@ -177,7 +188,29 @@ CREATE INDEX IF NOT EXISTS idx_document_recipients_user_id     ON document_recip
 CREATE INDEX IF NOT EXISTS idx_document_recipients_status      ON document_recipients (status);
 
 -- -----------------------------------------------------------------------------
--- 7. leave_types
+-- 7. document_endorsements (เกษียณหนังสือและเสนอลงนามหลายลำดับขั้น)
+-- -----------------------------------------------------------------------------
+CREATE TABLE IF NOT EXISTS document_endorsements (
+    id           UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+    document_id  UUID         NOT NULL REFERENCES documents(id) ON DELETE CASCADE,
+    step_order   INT          NOT NULL,
+    signer_id    UUID         NOT NULL REFERENCES users(id) ON DELETE RESTRICT,
+    signer_title VARCHAR(150),
+    action       VARCHAR(30)  NOT NULL DEFAULT 'PENDING',
+    comment      TEXT,
+    acted_at     TIMESTAMPTZ,
+    created_at   TIMESTAMPTZ  NOT NULL DEFAULT NOW(),
+    CONSTRAINT chk_document_endorsements_step_order CHECK (step_order >= 1),
+    CONSTRAINT chk_document_endorsements_action     CHECK (action IN ('PENDING', 'ENDORSED', 'APPROVED', 'REJECTED', 'RETURNED')),
+    CONSTRAINT uq_document_endorsements_doc_step    UNIQUE (document_id, step_order)
+);
+
+CREATE INDEX IF NOT EXISTS idx_document_endorsements_document_id ON document_endorsements (document_id);
+CREATE INDEX IF NOT EXISTS idx_document_endorsements_signer_id   ON document_endorsements (signer_id);
+CREATE INDEX IF NOT EXISTS idx_document_endorsements_action      ON document_endorsements (action);
+
+-- -----------------------------------------------------------------------------
+-- 8. leave_types
 -- -----------------------------------------------------------------------------
 CREATE TABLE IF NOT EXISTS leave_types (
     id                UUID PRIMARY KEY DEFAULT gen_random_uuid(),
@@ -189,7 +222,7 @@ CREATE TABLE IF NOT EXISTS leave_types (
 );
 
 -- -----------------------------------------------------------------------------
--- 8. leave_requests
+-- 9. leave_requests
 -- -----------------------------------------------------------------------------
 CREATE TABLE IF NOT EXISTS leave_requests (
     id               UUID PRIMARY KEY DEFAULT gen_random_uuid(),
@@ -224,7 +257,7 @@ CREATE TRIGGER trg_leave_requests_updated_at
     EXECUTE FUNCTION set_updated_at();
 
 -- -----------------------------------------------------------------------------
--- 9. meeting_rooms
+-- 10. meeting_rooms
 -- -----------------------------------------------------------------------------
 CREATE TABLE IF NOT EXISTS meeting_rooms (
     id          UUID PRIMARY KEY DEFAULT gen_random_uuid(),
@@ -241,7 +274,7 @@ CREATE TABLE IF NOT EXISTS meeting_rooms (
 CREATE INDEX IF NOT EXISTS idx_meeting_rooms_is_active ON meeting_rooms (is_active);
 
 -- -----------------------------------------------------------------------------
--- 10. room_bookings (with btree_gist overlap exclusion constraint)
+-- 11. room_bookings (with btree_gist overlap exclusion constraint)
 -- -----------------------------------------------------------------------------
 CREATE TABLE IF NOT EXISTS room_bookings (
     id          UUID PRIMARY KEY DEFAULT gen_random_uuid(),
@@ -276,7 +309,7 @@ CREATE TRIGGER trg_room_bookings_updated_at
     EXECUTE FUNCTION set_updated_at();
 
 -- -----------------------------------------------------------------------------
--- 11. audit_logs (append-only activity log; never store passwords/hashes/tokens)
+-- 12. audit_logs (append-only activity log; never store passwords/hashes/tokens)
 -- -----------------------------------------------------------------------------
 CREATE TABLE IF NOT EXISTS audit_logs (
     id          UUID PRIMARY KEY DEFAULT gen_random_uuid(),

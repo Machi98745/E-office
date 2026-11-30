@@ -57,15 +57,15 @@ export function DepartmentsSection({
         code: code.trim().toUpperCase(),
         name: name.trim(),
       });
-      toast.success("เพิ่มแผนกใหม่สำเร็จ", `${created.code} — ${created.name}`);
+      toast.success("เพิ่มคณะ/หน่วยงานสำเร็จ", `${created.code} — ${created.name}`);
       setModalOpen(false);
       setCode("");
       setName("");
       await onChanged();
     } catch (err) {
       toast.error(
-        "เพิ่มแผนกไม่สำเร็จ",
-        err instanceof ApiError ? err.detail : "กรุณาตรวจสอบรหัสแผนกแล้วลองใหม่",
+        "เพิ่มคณะ/หน่วยงานไม่สำเร็จ",
+        err instanceof ApiError ? err.detail : "กรุณาตรวจสอบรหัสหน่วยงานแล้วลองใหม่",
       );
     } finally {
       setSubmitting(false);
@@ -77,13 +77,13 @@ export function DepartmentsSection({
       <section className="surface-card">
         <div className="section-bar">
           <div>
-            <h2 className="card-title">โครงสร้างแผนกในองค์กร ({filtered.length})</h2>
-            <p className="card-subtitle">รายการแผนกทั้งหมดที่เชื่อมโยงกับผู้ใช้และเอกสาร</p>
+            <h2 className="card-title">โครงสร้างคณะ / สำนัก / กอง ({filtered.length})</h2>
+            <p className="card-subtitle">รายการคณะและหน่วยงานภายในมหาวิทยาลัยที่เชื่อมโยงกับบุคลากรและหนังสือราชการ</p>
           </div>
           {isAdmin && (
             <button type="button" className="btn btn-primary" onClick={() => setModalOpen(true)}>
               <Plus size={16} />
-              <span>เพิ่มแผนกใหม่</span>
+              <span>เพิ่มหน่วยงานใหม่</span>
             </button>
           )}
         </div>
@@ -94,10 +94,10 @@ export function DepartmentsSection({
             <input
               type="search"
               className="search-input"
-              placeholder="ค้นหารหัสหรือชื่อแผนก..."
+              placeholder="ค้นหารหัสหรือชื่อคณะ/สำนัก/กอง..."
               value={query}
               onChange={(e) => setQuery(e.target.value)}
-              aria-label="ค้นหาแผนก"
+              aria-label="ค้นหาหน่วยงาน"
             />
           </div>
           {query && (
@@ -113,11 +113,11 @@ export function DepartmentsSection({
         ) : filtered.length === 0 ? (
           <EmptyState
             icon={<Building2 size={24} />}
-            title={query ? "ไม่พบแผนกที่ค้นหา" : "ยังไม่มีข้อมูลแผนก"}
+            title={query ? "ไม่พบหน่วยงานที่ค้นหา" : "ยังไม่มีข้อมูลคณะ/หน่วยงาน"}
             description={
               query
-                ? "ลองค้นหาด้วยรหัสแผนกอื่น เช่น IT, ENG, HR หรือ FIN"
-                : "เริ่มต้นสร้างแผนกแรกขององค์กรเพื่อจัดกลุ่มพนักงาน"
+                ? "ลองค้นหาด้วยรหัสหน่วยงานอื่น เช่น PRES, FENG, FSCI, REG, FIN หรือ OIT"
+                : "เริ่มต้นสร้างคณะหรือสำนักแรกของมหาวิทยาลัยเพื่อจัดกลุ่มบุคลากร"
             }
             action={
               query ? (
@@ -132,10 +132,10 @@ export function DepartmentsSection({
             <table className="data-table">
               <thead>
                 <tr>
-                  <th>รหัสแผนก</th>
-                  <th>ชื่อแผนก</th>
+                  <th>รหัสหน่วยงาน</th>
+                  <th>ชื่อคณะ / สำนัก / กอง</th>
                   {(currentUser.role === "ADMIN" || currentUser.role === "MANAGER") && (
-                    <th>สมาชิกในขอบเขต</th>
+                    <th>บุคลากรในขอบเขต</th>
                   )}
                   <th>วันที่สร้าง</th>
                 </tr>
@@ -169,29 +169,29 @@ export function DepartmentsSection({
         open={modalOpen}
         onClose={() => setModalOpen(false)}
         variant="modal"
-        title="เพิ่มแผนกใหม่"
-        subtitle="ระบุรหัสแผนก (ภาษาอังกฤษตัวพิมพ์ใหญ่) และชื่อแผนก"
+        title="เพิ่มคณะ / สำนัก / กองใหม่"
+        subtitle="ระบุรหัสหน่วยงาน (ภาษาอังกฤษตัวพิมพ์ใหญ่) และชื่อหน่วยงาน"
       >
         <form className="form-stack" onSubmit={(e) => void handleCreate(e)}>
           <label className="field">
-            <span>รหัสแผนก (Code)</span>
+            <span>รหัสหน่วยงาน (Code)</span>
             <input
               type="text"
               required
               maxLength={50}
-              placeholder="เช่น OPS, MKT, LEGAL"
+              placeholder="เช่น FMED, FLIB, GRAD"
               value={code}
               onChange={(e) => setCode(e.target.value.toUpperCase())}
             />
           </label>
 
           <label className="field">
-            <span>ชื่อแผนก</span>
+            <span>ชื่อคณะ / สำนัก / กอง</span>
             <input
               type="text"
               required
               maxLength={255}
-              placeholder="เช่น Operations & Logistics"
+              placeholder="เช่น คณะแพทยศาสตร์, บัณฑิตวิทยาลัย"
               value={name}
               onChange={(e) => setName(e.target.value)}
             />
@@ -206,7 +206,7 @@ export function DepartmentsSection({
               ยกเลิก
             </button>
             <button type="submit" className="btn btn-primary" disabled={submitting}>
-              {submitting ? "กำลังบันทึก..." : "บันทึกแผนก"}
+              {submitting ? "กำลังบันทึก..." : "บันทึกหน่วยงาน"}
             </button>
           </div>
         </form>

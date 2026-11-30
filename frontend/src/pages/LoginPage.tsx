@@ -5,6 +5,7 @@ import {
   ArrowRight,
   Eye,
   EyeOff,
+  GraduationCap,
   Lock,
   Mail,
   ShieldCheck,
@@ -41,10 +42,10 @@ export function LoginPage() {
     try {
       if (mode === "login") {
         await login(email.trim(), password);
-        toast.success("เข้าสู่ระบบสำเร็จ", "ยินดีต้อนรับสู่ E-Office Workspace");
+        toast.success("เข้าสู่ระบบสำเร็จ", "ยินดีต้อนรับสู่ UniOffice — ระบบ e-Office มหาวิทยาลัย");
       } else {
         await register(fullName.trim(), email.trim(), password);
-        toast.success("ลงทะเบียนสำเร็จ", "สร้างบัญชีพนักงาน (STAFF) และเข้าสู่ระบบแล้ว");
+        toast.success("ลงทะเบียนสำเร็จ", "สร้างบัญชีอาจารย์/บุคลากรและเข้าสู่ระบบแล้ว");
       }
     } catch (err) {
       if (err instanceof ApiError) {
@@ -70,9 +71,11 @@ export function LoginPage() {
       <div className="auth-shell">
         <div className="auth-card">
           <div className="auth-header">
-            <div className="brand-mark large">eO</div>
-            <h1>E-Office Workspace</h1>
-            <p>ระบบสำนักงานอิเล็กทรอนิกส์สำหรับองค์กรยุคใหม่</p>
+            <div className="brand-mark large">
+              <GraduationCap size={26} />
+            </div>
+            <h1>UniOffice</h1>
+            <p>ระบบ e-Office มหาวิทยาลัย — สารบรรณอิเล็กทรอนิกส์และงานบริหารทั่วไป</p>
           </div>
 
           <div className="segmented-tabs" role="tablist" aria-label="เลือกวิธีเข้าใช้งาน">
@@ -100,7 +103,7 @@ export function LoginPage() {
                 setError(null);
               }}
             >
-              ลงทะเบียน (Staff)
+              ลงทะเบียน (บุคลากร)
             </button>
           </div>
 
@@ -114,14 +117,14 @@ export function LoginPage() {
           <form onSubmit={(e) => void handleSubmit(e)} className="form-stack">
             {mode === "register" && (
               <label className="field">
-                <span>ชื่อ-นามสกุล</span>
+                <span>ชื่อ-นามสกุล (พร้อมคำนำหน้า/ตำแหน่งวิชาการ)</span>
                 <div className="input-with-icon">
                   <UserIcon size={16} className="input-icon" aria-hidden="true" />
                   <input
                     type="text"
                     required
                     minLength={1}
-                    placeholder="เช่น สมชาย ใจดี"
+                    placeholder="เช่น อ.สมชาย พัฒนาการ"
                     value={fullName}
                     onChange={(e) => setFullName(e.target.value)}
                   />
@@ -130,7 +133,7 @@ export function LoginPage() {
             )}
 
             <label className="field">
-              <span>อีเมลองค์กร</span>
+              <span>อีเมลมหาวิทยาลัย</span>
               <div className="input-with-icon">
                 <Mail size={16} className="input-icon" aria-hidden="true" />
                 <input
@@ -174,7 +177,7 @@ export function LoginPage() {
                   ? "กำลังดำเนินการ..."
                   : mode === "login"
                     ? "เข้าสู่ระบบ"
-                    : "สร้างบัญชีพนักงาน (STAFF)"}
+                    : "สร้างบัญชีอาจารย์ / บุคลากร"}
               </span>
               {!submitting && <ArrowRight size={16} />}
             </button>
@@ -183,32 +186,40 @@ export function LoginPage() {
           <div className="demo-panel">
             <div className="demo-panel-header">
               <ShieldCheck size={15} />
-              <span>บัญชีทดสอบ (Demo Accounts)</span>
+              <span>บัญชีทดสอบ 4 บทบาท (Demo Accounts)</span>
             </div>
-            <div className="demo-grid">
+            <div className="demo-grid cols-2">
               <button
                 type="button"
                 className="demo-chip"
-                onClick={() => fillDemoAccount("admin@eoffice.local", "Admin1234!", "Admin")}
+                onClick={() => fillDemoAccount("admin@eoffice.local", "Admin1234!", "Admin (สำนักไอที)")}
               >
-                <strong>Admin</strong>
-                <span>IT Dept</span>
+                <strong>Admin (สำนักไอที)</strong>
+                <span>ผู้ดูแลระบบ • OIT</span>
               </button>
               <button
                 type="button"
                 className="demo-chip"
-                onClick={() => fillDemoAccount("manager@eoffice.local", "Manager1234!", "Manager")}
+                onClick={() => fillDemoAccount("manager@eoffice.local", "Manager1234!", "หัวหน้าภาค")}
               >
-                <strong>Manager</strong>
-                <span>ENG Dept</span>
+                <strong>หัวหน้าภาค</strong>
+                <span>ผศ.ดร.สมชาย • FENG</span>
               </button>
               <button
                 type="button"
                 className="demo-chip"
-                onClick={() => fillDemoAccount("staff@eoffice.local", "Staff1234!", "Staff")}
+                onClick={() => fillDemoAccount("dean@eoffice.local", "Dean1234!", "คณบดี")}
               >
-                <strong>Staff</strong>
-                <span>ENG Dept</span>
+                <strong>คณบดี</strong>
+                <span>รศ.ดร.วิภาดา • FENG</span>
+              </button>
+              <button
+                type="button"
+                className="demo-chip"
+                onClick={() => fillDemoAccount("staff@eoffice.local", "Staff1234!", "อาจารย์")}
+              >
+                <strong>อาจารย์</strong>
+                <span>อ.กิตติพงษ์ • FENG</span>
               </button>
             </div>
           </div>

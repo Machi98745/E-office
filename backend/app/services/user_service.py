@@ -15,6 +15,7 @@ def _user_snapshot(user: User) -> dict:
     return {
         "email": user.email,
         "full_name": user.full_name,
+        "job_title": user.job_title,
         "role": user.role,
         "department_id": user.department_id,
         "manager_id": user.manager_id,
@@ -134,6 +135,7 @@ def create_user(
         email=email,
         password_hash=hash_password(payload.password),
         full_name=payload.full_name,
+        job_title=payload.job_title,
         role=payload.role.value,
         department_id=payload.department_id,
         manager_id=payload.manager_id,

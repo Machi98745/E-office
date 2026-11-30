@@ -14,7 +14,7 @@ def test_list_departments_requires_auth_and_returns_seeded(
     res = client.get("/api/v1/departments", headers=auth_headers(staff_tokens["access_token"]))
     assert res.status_code == 200
     codes = {d["code"] for d in res.json()}
-    assert {"IT", "ENG", "HR", "FIN"}.issubset(codes)
+    assert {"PRES", "FENG", "FSCI", "REG", "FIN", "OIT"}.issubset(codes)
 
 
 def test_create_department_admin_only_and_duplicate_conflict(

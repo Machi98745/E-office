@@ -28,14 +28,23 @@ class DocumentType(str, Enum):
 class DocumentPriority(str, Enum):
     NORMAL = "NORMAL"
     URGENT = "URGENT"
+    VERY_URGENT = "VERY_URGENT"
     CRITICAL = "CRITICAL"
+
+
+class DocumentConfidentiality(str, Enum):
+    NORMAL = "NORMAL"
+    CONFIDENTIAL = "CONFIDENTIAL"
+    SECRET = "SECRET"
 
 
 class DocumentStatus(str, Enum):
     DRAFT = "DRAFT"
     SENT = "SENT"
+    PENDING_APPROVAL = "PENDING_APPROVAL"
     RECEIVED = "RECEIVED"
     COMPLETED = "COMPLETED"
+    REJECTED = "REJECTED"
     ARCHIVED = "ARCHIVED"
 
 
@@ -44,6 +53,14 @@ class RecipientStatus(str, Enum):
     READ = "READ"
     ACKNOWLEDGED = "ACKNOWLEDGED"
     FORWARDED = "FORWARDED"
+
+
+class EndorsementAction(str, Enum):
+    PENDING = "PENDING"
+    ENDORSED = "ENDORSED"
+    APPROVED = "APPROVED"
+    REJECTED = "REJECTED"
+    RETURNED = "RETURNED"
 
 
 class DocumentSequence(Base):
@@ -72,11 +89,15 @@ class Document(Base):
             name="chk_documents_doc_type",
         ),
         CheckConstraint(
-            "priority IN ('NORMAL', 'URGENT', 'CRITICAL')",
+            "priority IN ('NORMAL', 'URGENT', 'VERY_URGENT', 'CRITICAL')",
             name="chk_documents_priority",
         ),
         CheckConstraint(
-            "status IN ('DRAFT', 'SENT', 'RECEIVED', 'COMPLETED', 'ARCHIVED')",
+            "confidentiality IN ('NORMAL', 'CONFIDENTIAL', 'SECRET')",
+            name="chk_documents_confidentiality",
+        ),
+        CheckConstraint(
+            "status IN ('DRAFT', 'SENT', 'PENDING_APPROVAL', 'RECEIVED', 'COMPLETED', 'REJECTED', 'ARCHIVED')",
             name="chk_documents_status",
         ),
     )
@@ -87,6 +108,7 @@ class Document(Base):
         default=uuid.uuid4,
     )
     doc_number: Mapped[str] = mapped_column(String(50), unique=True, nullable=False, index=True)
+    official_book_no: Mapped[str | None] = mapped_column(String(100), nullable=True)
     doc_type: Mapped[str] = mapped_column(String(20), nullable=False, index=True)
     title: Mapped[str] = mapped_column(String(255), nullable=False)
     description: Mapped[str | None] = mapped_column(Text, nullable=True)
@@ -95,8 +117,13 @@ class Document(Base):
         nullable=False,
         default=DocumentPriority.NORMAL.value,
     )
-    status: Mapped[str] = mapped_column(
+    confidentiality: Mapped[str] = mapped_column(
         String(20),
+        nullable=False,
+        default=DocumentConfidentiality.NORMAL.value,
+    )
+    status: Mapped[str] = mapped_column(
+        String(30),
         nullable=False,
         default=DocumentStatus.DRAFT.value,
         index=True,
@@ -144,6 +171,12 @@ class Document(Base):
         back_populates="document",
         cascade="all, delete-orphan",
     )
+    endorsements = relationship(
+        "DocumentEndorsement",
+        back_populates="document",
+        cascade="all, delete-orphan",
+        order_by="DocumentEndorsement.step_order.asc()",
+    )
 
 
 class DocumentRecipient(Base):
@@ -190,3 +223,52 @@ class DocumentRecipient(Base):
 
     document = relationship("Document", back_populates="recipients")
     recipient_user = relationship("User", foreign_keys=[recipient_user_id])
+
+
+class DocumentEndorsement(Base):
+    __tablename__ = "document_endorsements"
+    __table_args__ = (
+        CheckConstraint("step_order >= 1", name="chk_document_endorsements_step_order"),
+        CheckConstraint(
+            "action IN ('PENDING', 'ENDORSED', 'APPROVED', 'REJECTED', 'RETURNED')",
+            name="chk_document_endorsements_action",
+        ),
+        UniqueConstraint("document_id", "step_order", name="uq_document_endorsements_doc_step"),
+    )
+
+    id: Mapped[uuid.UUID] = mapped_column(
+        Uuid(as_uuid=True),
+        primary_key=True,
+        default=uuid.uuid4,
+    )
+    document_id: Mapped[uuid.UUID] = mapped_column(
+        Uuid(as_uuid=True),
+        ForeignKey("documents.id", ondelete="CASCADE"),
+        nullable=False,
+        index=True,
+    )
+    step_order: Mapped[int] = mapped_column(Integer, nullable=False)
+    signer_id: Mapped[uuid.UUID] = mapped_column(
+        Uuid(as_uuid=True),
+        ForeignKey("users.id", ondelete="RESTRICT"),
+        nullable=False,
+        index=True,
+    )
+    signer_title: Mapped[str | None] = mapped_column(String(150), nullable=True)
+    action: Mapped[str] = mapped_column(
+        String(30),
+        nullable=False,
+        default=EndorsementAction.PENDING.value,
+        index=True,
+    )
+    comment: Mapped[str | None] = mapped_column(Text, nullable=True)
+    acted_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    created_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True),
+        nullable=False,
+        default=utc_now,
+        server_default=func.now(),
+    )
+
+    document = relationship("Document", back_populates="endorsements")
+    signer = relationship("User", foreign_keys=[signer_id])

@@ -57,7 +57,7 @@ def test_booking_create_overlap_409_adjacent_allowed_cancel_and_audit(
     sh = auth_headers(staff_tokens["access_token"])
 
     rooms = client.get("/api/v1/rooms", headers=sh).json()
-    room_id = next(r["id"] for r in rooms if r["code"] == "MR-A")
+    room_id = next(r["id"] for r in rooms if r["code"] == "ENG-301")
 
     # Create booking 09:00-10:00 UTC
     b1 = client.post(

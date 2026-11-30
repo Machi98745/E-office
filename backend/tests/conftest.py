@@ -9,10 +9,16 @@ from sqlalchemy import create_engine, event
 from sqlalchemy.orm import Session, sessionmaker
 from sqlalchemy.pool import StaticPool
 
+from app.core.config import settings
 from app.core.database import Base, get_db
 from app.db_seed import seed_database
 from app.main import create_app
 import app.models  # noqa: F401
+
+
+@pytest.fixture(autouse=True)
+def _isolate_upload_dir(tmp_path, monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setattr(settings, "UPLOAD_DIR", str(tmp_path / "uploads"))
 
 
 @pytest.fixture()
@@ -89,6 +95,11 @@ def admin_tokens(client: TestClient) -> dict[str, Any]:
 @pytest.fixture()
 def manager_tokens(client: TestClient) -> dict[str, Any]:
     return login_and_get_tokens(client, "manager@eoffice.local", "Manager1234!")
+
+
+@pytest.fixture()
+def dean_tokens(client: TestClient) -> dict[str, Any]:
+    return login_and_get_tokens(client, "dean@eoffice.local", "Dean1234!")
 
 
 @pytest.fixture()

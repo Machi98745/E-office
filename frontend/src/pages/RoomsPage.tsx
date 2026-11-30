@@ -201,8 +201,10 @@ export function RoomsPage() {
         <section className="stack-md">
           <div className="section-bar compact">
             <div>
-              <h2 className="card-title">ห้องประชุมพร้อมใช้งาน ({rooms.length})</h2>
-              <p className="card-subtitle">ป้องกันการจองซ้อนทับอัตโนมัติทั้งระดับ API และฐานข้อมูล (btree_gist)</p>
+              <h2 className="card-title">ห้องประชุมมหาวิทยาลัย ({rooms.length} ห้อง)</h2>
+              <p className="card-subtitle">
+                ป้องกันการจองซ้อนทับอัตโนมัติทั้งระดับ API และฐานข้อมูล (btree_gist)
+              </p>
             </div>
             <div className="inline-group">
               {user?.role === "ADMIN" && (

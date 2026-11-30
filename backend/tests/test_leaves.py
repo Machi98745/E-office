@@ -14,15 +14,15 @@ def test_leave_types_balances_submit_overlap_and_quota(
     types_res = client.get("/api/v1/leaves/types", headers=sh)
     assert types_res.status_code == 200
     leave_types = {lt["code"]: lt for lt in types_res.json()}
-    assert {"ANNUAL", "SICK", "PERSONAL"}.issubset(leave_types.keys())
-    personal_id = leave_types["PERSONAL"]["id"]  # max 6 days/year
+    assert {"SICK", "PERSONAL", "ANNUAL", "OFFICIAL"}.issubset(leave_types.keys())
+    annual_id = leave_types["ANNUAL"]["id"]  # max 10 days/year
 
     # Invalid date range (end < start) -> 400 or 422
     bad_dates = client.post(
         "/api/v1/leaves",
         headers=sh,
         json={
-            "leave_type_id": personal_id,
+            "leave_type_id": annual_id,
             "start_date": "2026-06-10",
             "end_date": "2026-06-08",
             "reason": "Invalid dates",
@@ -35,10 +35,10 @@ def test_leave_types_balances_submit_overlap_and_quota(
         "/api/v1/leaves",
         headers=sh,
         json={
-            "leave_type_id": personal_id,
+            "leave_type_id": annual_id,
             "start_date": "2026-06-10",
             "end_date": "2026-06-11",
-            "reason": "Personal errands",
+            "reason": "Annual vacation",
         },
     )
     assert created.status_code == 201, created.text
@@ -51,7 +51,7 @@ def test_leave_types_balances_submit_overlap_and_quota(
         "/api/v1/leaves",
         headers=sh,
         json={
-            "leave_type_id": personal_id,
+            "leave_type_id": annual_id,
             "start_date": "2026-06-11",
             "end_date": "2026-06-12",
             "reason": "Overlapping",
@@ -59,14 +59,14 @@ def test_leave_types_balances_submit_overlap_and_quota(
     )
     assert overlap.status_code == 409
 
-    # Exceeds remaining quota (4 days left, asking for 5) -> 400
+    # Exceeds remaining quota (8 days left, asking for 9) -> 400
     over_quota = client.post(
         "/api/v1/leaves",
         headers=sh,
         json={
-            "leave_type_id": personal_id,
+            "leave_type_id": annual_id,
             "start_date": "2026-07-01",
-            "end_date": "2026-07-05",
+            "end_date": "2026-07-09",
             "reason": "Too many days",
         },
     )
@@ -75,9 +75,9 @@ def test_leave_types_balances_submit_overlap_and_quota(
     # Balance reflects 2 pending days
     balances = client.get("/api/v1/leaves/balances?year=2026", headers=sh)
     assert balances.status_code == 200
-    personal_bal = next(b for b in balances.json() if b["leave_type"]["code"] == "PERSONAL")
-    assert personal_bal["pending_days"] == 2.0
-    assert personal_bal["remaining_days"] == 4.0
+    annual_bal = next(b for b in balances.json() if b["leave_type"]["code"] == "ANNUAL")
+    assert annual_bal["pending_days"] == 2.0
+    assert annual_bal["remaining_days"] == 8.0
 
 
 def test_leave_rbac_approval_self_guard_cancel_and_audit(

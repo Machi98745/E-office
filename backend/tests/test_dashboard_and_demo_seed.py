@@ -34,10 +34,11 @@ def test_dashboard_summary_per_role(
     )
     assert admin_sum.status_code == 200
     a = admin_sum.json()
-    assert a["departments_count"] == 4
-    assert a["users_count"] == 3
+    assert a["departments_count"] == 6
+    assert a["users_count"] == 4
     assert a["active_rooms_count"] == 3
     assert isinstance(a["audit_logs_count"], int)
+    assert isinstance(a["pending_endorsements_count"], int)
 
     mgr_sum = client.get(
         "/api/v1/dashboard/summary",
@@ -45,7 +46,7 @@ def test_dashboard_summary_per_role(
     )
     assert mgr_sum.status_code == 200
     assert mgr_sum.json()["audit_logs_count"] is None
-    assert mgr_sum.json()["users_count"] == 2
+    assert mgr_sum.json()["users_count"] == 3
 
     staff_sum = client.get(
         "/api/v1/dashboard/summary",
@@ -59,9 +60,9 @@ def test_seed_demo_records_is_idempotent(seeded_db: Session) -> None:
     first = seed_demo_records(seeded_db)
     assert first == {
         "documents": 3,
-        "leave_requests": 2,
+        "leave_requests": 3,
         "room_bookings": 2,
-        "audit_logs": 3,
+        "audit_logs": 4,
     }
 
     second = seed_demo_records(seeded_db)

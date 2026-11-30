@@ -39,6 +39,7 @@ export function UsersSection({
   // Create drawer state
   const [createOpen, setCreateOpen] = useState(false);
   const [newFullName, setNewFullName] = useState("");
+  const [newJobTitle, setNewJobTitle] = useState("");
   const [newEmail, setNewEmail] = useState("");
   const [newPassword, setNewPassword] = useState("");
   const [newRole, setNewRole] = useState<UserRole>("STAFF");
@@ -49,6 +50,7 @@ export function UsersSection({
   // Edit drawer state
   const [editingUser, setEditingUser] = useState<User | null>(null);
   const [editFullName, setEditFullName] = useState("");
+  const [editJobTitle, setEditJobTitle] = useState("");
   const [editRole, setEditRole] = useState<UserRole>("STAFF");
   const [editDeptId, setEditDeptId] = useState("");
   const [editManagerId, setEditManagerId] = useState("");
@@ -65,6 +67,7 @@ export function UsersSection({
       const deptText = u.department ? `${u.department.code} ${u.department.name}` : "";
       return (
         u.full_name.toLowerCase().includes(q) ||
+        (u.job_title ?? "").toLowerCase().includes(q) ||
         u.email.toLowerCase().includes(q) ||
         deptText.toLowerCase().includes(q)
       );
@@ -87,6 +90,7 @@ export function UsersSection({
   function openEdit(target: User) {
     setEditingUser(target);
     setEditFullName(target.full_name);
+    setEditJobTitle(target.job_title ?? "");
     setEditRole(target.role);
     setEditDeptId(target.department_id ?? "");
     setEditManagerId(target.manager_id ?? "");
@@ -99,6 +103,7 @@ export function UsersSection({
     try {
       const created = await apiClient.createUser({
         full_name: newFullName.trim(),
+        job_title: newJobTitle.trim() || null,
         email: newEmail.trim(),
         password: newPassword,
         role: newRole,
@@ -106,9 +111,10 @@ export function UsersSection({
         manager_id: newManagerId || null,
         is_active: true,
       });
-      toast.success("เพิ่มผู้ใช้ใหม่สำเร็จ", `${created.full_name} (${created.role})`);
+      toast.success("เพิ่มบุคลากรใหม่สำเร็จ", `${created.full_name} (${created.role})`);
       setCreateOpen(false);
       setNewFullName("");
+      setNewJobTitle("");
       setNewEmail("");
       setNewPassword("");
       setNewRole("STAFF");
@@ -117,7 +123,7 @@ export function UsersSection({
       await onChanged();
     } catch (err) {
       toast.error(
-        "เพิ่มผู้ใช้ไม่สำเร็จ",
+        "เพิ่มบุคลากรไม่สำเร็จ",
         err instanceof ApiError ? err.detail : "กรุณาตรวจสอบข้อมูลและลองอีกครั้ง",
       );
     } finally {
@@ -132,12 +138,13 @@ export function UsersSection({
     try {
       const updated = await apiClient.updateUser(editingUser.id, {
         full_name: editFullName.trim(),
+        job_title: editJobTitle.trim() || null,
         role: editRole,
         department_id: editDeptId || null,
         manager_id: editManagerId || null,
         is_active: editActive,
       });
-      toast.success("บันทึกข้อมูลผู้ใช้แล้ว", `${updated.full_name} (${updated.role})`);
+      toast.success("บันทึกข้อมูลบุคลากรแล้ว", `${updated.full_name} (${updated.role})`);
       setEditingUser(null);
       await onChanged();
     } catch (err) {
@@ -157,11 +164,11 @@ export function UsersSection({
       <section className="surface-card">
         <div className="section-bar">
           <div>
-            <h2 className="card-title">รายชื่อผู้ใช้ในขอบเขตสิทธิ์ ({filteredUsers.length})</h2>
+            <h2 className="card-title">รายชื่อบุคลากรในขอบเขตสิทธิ์ ({filteredUsers.length})</h2>
             <p className="card-subtitle">
               {isAdmin
-                ? "Admin สามารถค้นหา เพิ่ม และแก้ไขสิทธิ์ผู้ใช้ทุกแผนกในระบบ"
-                : "Manager สามารถตรวจสอบสมาชิกในแผนกและพนักงานภายใต้การดูแล"}
+                ? "Admin สามารถค้นหา เพิ่ม และแก้ไขสิทธิ์บุคลากรทุกคณะ/สำนักในมหาวิทยาลัย"
+                : "ผู้บริหารสามารถตรวจสอบบุคลากรในคณะ/หน่วยงานและสายบังคับบัญชาภายใต้การดูแล"}
             </p>
           </div>
           {isAdmin && (
@@ -171,7 +178,7 @@ export function UsersSection({
               onClick={() => setCreateOpen(true)}
             >
               <Plus size={16} />
-              <span>เพิ่มผู้ใช้ใหม่</span>
+              <span>เพิ่มบุคลากรใหม่</span>
             </button>
           )}
         </div>
@@ -182,10 +189,10 @@ export function UsersSection({
             <input
               type="search"
               className="search-input"
-              placeholder="ค้นหาชื่อ อีเมล หรือแผนก..."
+              placeholder="ค้นหาชื่อ ตำแหน่ง อีเมล หรือคณะ/สำนัก..."
               value={query}
               onChange={(e) => setQuery(e.target.value)}
-              aria-label="ค้นหาผู้ใช้"
+              aria-label="ค้นหาบุคลากร"
             />
           </div>
 
@@ -255,9 +262,10 @@ export function UsersSection({
             <table className="data-table">
               <thead>
                 <tr>
-                  <th>ผู้ใช้งาน</th>
+                  <th>บุคลากร</th>
+                  <th>ตำแหน่งบริหาร / วิชาการ</th>
                   <th>บทบาท</th>
-                  <th>แผนก</th>
+                  <th>คณะ / สำนัก / กอง</th>
                   <th>สถานะ</th>
                   <th>วันที่สร้าง</th>
                   {isAdmin && <th className="text-right">จัดการ</th>}
@@ -279,6 +287,13 @@ export function UsersSection({
                           <div className="cell-secondary">{u.email}</div>
                         </div>
                       </div>
+                    </td>
+                    <td>
+                      {u.job_title ? (
+                        <span className="dept-text">{u.job_title}</span>
+                      ) : (
+                        <span className="muted">—</span>
+                      )}
                     </td>
                     <td>
                       <RoleBadge role={u.role} />
@@ -330,23 +345,34 @@ export function UsersSection({
         open={createOpen}
         onClose={() => setCreateOpen(false)}
         variant="drawer"
-        title="เพิ่มผู้ใช้ใหม่"
-        subtitle="สร้างบัญชีองค์กรพร้อมกำหนดสิทธิ์และแผนกที่สังกัด"
+        title="เพิ่มบุคลากรใหม่"
+        subtitle="สร้างบัญชีมหาวิทยาลัยพร้อมกำหนดตำแหน่ง สิทธิ์ และคณะ/สำนักที่สังกัด"
       >
         <form id="create-user-form" className="form-stack" onSubmit={(e) => void handleCreateSubmit(e)}>
           <label className="field">
-            <span>ชื่อ-นามสกุล</span>
+            <span>ชื่อ-นามสกุล (รวมตำแหน่งทางวิชาการถ้ามี)</span>
             <input
               type="text"
               required
-              placeholder="เช่น สมหญิง พัฒนา"
+              placeholder="เช่น อ.ดร.สมหญิง วิชาการ"
               value={newFullName}
               onChange={(e) => setNewFullName(e.target.value)}
             />
           </label>
 
           <label className="field">
-            <span>อีเมลองค์กร</span>
+            <span>ตำแหน่งบริหาร / วิชาการ</span>
+            <input
+              type="text"
+              maxLength={150}
+              placeholder="เช่น อาจารย์ประจำภาควิชา, หัวหน้าภาควิชา, คณบดี"
+              value={newJobTitle}
+              onChange={(e) => setNewJobTitle(e.target.value)}
+            />
+          </label>
+
+          <label className="field">
+            <span>อีเมลมหาวิทยาลัย</span>
             <input
               type="email"
               required
@@ -379,9 +405,9 @@ export function UsersSection({
             </label>
 
             <label className="field">
-              <span>แผนก</span>
+              <span>คณะ / สำนัก / กอง</span>
               <select value={newDeptId} onChange={(e) => setNewDeptId(e.target.value)}>
-                <option value="">— ไม่ระบุแผนก —</option>
+                <option value="">— ไม่ระบุหน่วยงาน —</option>
                 {departments.map((d) => (
                   <option key={d.id} value={d.id}>
                     {d.code} — {d.name}
@@ -392,12 +418,13 @@ export function UsersSection({
           </div>
 
           <label className="field">
-            <span>หัวหน้างาน (Manager)</span>
+            <span>ผู้บังคับบัญชา (หัวหน้าภาค / คณบดี)</span>
             <select value={newManagerId} onChange={(e) => setNewManagerId(e.target.value)}>
               <option value="">— ไม่ระบุ —</option>
               {managerCandidates.map((m) => (
                 <option key={m.id} value={m.id}>
-                  {m.full_name} ({m.role})
+                  {m.full_name}
+                  {m.job_title ? ` (${m.job_title})` : ` (${m.role})`}
                 </option>
               ))}
             </select>
@@ -412,7 +439,7 @@ export function UsersSection({
               ยกเลิก
             </button>
             <button type="submit" className="btn btn-primary" disabled={submittingCreate}>
-              {submittingCreate ? "กำลังบันทึก..." : "สร้างบัญชีผู้ใช้"}
+              {submittingCreate ? "กำลังบันทึก..." : "สร้างบัญชีบุคลากร"}
             </button>
           </div>
         </form>
@@ -423,7 +450,7 @@ export function UsersSection({
         open={editingUser !== null}
         onClose={() => setEditingUser(null)}
         variant="drawer"
-        title="แก้ไขข้อมูลผู้ใช้"
+        title="แก้ไขข้อมูลบุคลากร"
         subtitle={editingUser ? editingUser.email : undefined}
       >
         <form className="form-stack" onSubmit={(e) => void handleEditSubmit(e)}>
@@ -434,6 +461,17 @@ export function UsersSection({
               required
               value={editFullName}
               onChange={(e) => setEditFullName(e.target.value)}
+            />
+          </label>
+
+          <label className="field">
+            <span>ตำแหน่งบริหาร / วิชาการ</span>
+            <input
+              type="text"
+              maxLength={150}
+              placeholder="เช่น คณบดีคณะวิศวกรรมศาสตร์"
+              value={editJobTitle}
+              onChange={(e) => setEditJobTitle(e.target.value)}
             />
           </label>
 
@@ -452,9 +490,9 @@ export function UsersSection({
             </label>
 
             <label className="field">
-              <span>แผนก</span>
+              <span>คณะ / สำนัก / กอง</span>
               <select value={editDeptId} onChange={(e) => setEditDeptId(e.target.value)}>
-                <option value="">— ไม่ระบุแผนก —</option>
+                <option value="">— ไม่ระบุหน่วยงาน —</option>
                 {departments.map((d) => (
                   <option key={d.id} value={d.id}>
                     {d.code} — {d.name}
@@ -465,14 +503,15 @@ export function UsersSection({
           </div>
 
           <label className="field">
-            <span>หัวหน้างาน (Manager)</span>
+            <span>ผู้บังคับบัญชา (หัวหน้าภาค / คณบดี)</span>
             <select value={editManagerId} onChange={(e) => setEditManagerId(e.target.value)}>
               <option value="">— ไม่ระบุ —</option>
               {managerCandidates
                 .filter((m) => m.id !== editingUser?.id)
                 .map((m) => (
                   <option key={m.id} value={m.id}>
-                    {m.full_name} ({m.role})
+                    {m.full_name}
+                    {m.job_title ? ` (${m.job_title})` : ` (${m.role})`}
                   </option>
                 ))}
             </select>

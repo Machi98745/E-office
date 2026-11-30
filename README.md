@@ -1,25 +1,29 @@
-# E-Office System
+# UniOffice — ระบบสำนักงานอิเล็กทรอนิกส์สำหรับมหาวิทยาลัย (Thai University e-Office)
 
-ระบบสำนักงานอิเล็กทรอนิกส์ (FastAPI + Supabase-compatible PostgreSQL 16 + React 18 TypeScript + Docker Compose)
-เอกสารสถาปัตยกรรมและ ERD ฉบับเต็มอยู่ที่ `docs/ARCHITECTURE.md`
+ระบบสารบรรณอิเล็กทรอนิกส์ ใบลาออนไลน์ และจองห้องประชุม/ห้องสัมมนาสำหรับสถาบันอุดมศึกษาไทย (FastAPI + Supabase-compatible PostgreSQL 16 + React 18 TypeScript + Docker Compose)
+เอกสารสถาปัตยกรรมและ ERD ฉบับเต็ม (12 ตาราง) อยู่ที่ `docs/ARCHITECTURE.md`
 
-## ฟีเจอร์หลักที่พร้อมใช้งานจริง 100% (Database จริงทุกโมดูล)
+## ฟีเจอร์หลักที่พร้อมใช้งานจริง 100% (PostgreSQL 16 จริงทุกโมดูล)
 
-1. **ระบบผู้ใช้และแบ่งสิทธิ์ (Users & RBAC — `ADMIN` / `MANAGER` / `STAFF`)**
+1. **ระบบบุคลากร คณะ/สำนัก และแบ่งสิทธิ์ (Users, Faculties & RBAC — `ADMIN` / `MANAGER` / `STAFF`)**
    - สมัครสมาชิก (บังคับสิทธิ์ `STAFF`), เข้าสู่ระบบด้วย JWT + Refresh Token Rotation, ออกจากระบบพร้อม revoke token
-   - Admin สร้าง/แก้ไขผู้ใช้, ป้องกัน Admin ลดสิทธิ์หรือปิดบัญชีตัวเอง, จัดการแผนก (`IT`, `ENG`, `HR`, `FIN`)
-2. **ระบบรับ-ส่งเอกสารพร้อมออกเลขที่อัตโนมัติ (Documents)**
-   - ออกเลขที่อัตโนมัติแบบ atomic (`IN-YYYY-NNNN`, `OUT-YYYY-NNNN`, `INT-YYYY-NNNN`) ผ่านฟังก์ชัน PostgreSQL `next_document_number()`
-   - กำหนดผู้รับจากรายชื่อผู้ใช้, ส่งเอกสาร, กดรับทราบ (`READ` / `ACKNOWLEDGED`) หรือส่งต่อ (`FORWARDED`) พร้อมหมายเหตุ
-3. **ระบบยื่นใบลาและอนุมัติออนไลน์ (Leave Requests)**
-   - คำนวณวันลาคงเหลือต่อประเภท (`ANNUAL`, `SICK`, `PERSONAL`), ตรวจวันลาซ้อน (`409 Conflict`), ตรวจโควตาวันลา
-   - Manager / Admin กดอนุมัติหรือปฏิเสธพร้อมความเห็น (ป้องกัน Manager อนุมัติใบลาตัวเองและจำกัดขอบเขตเฉพาะทีม/แผนก), เจ้าของใบลายกเลิกใบลาที่ยัง `PENDING` ได้
-4. **ระบบจองห้องประชุมแบบเช็กเวลาชนกัน (Meeting Room Bookings)**
-   - แสดงห้องประชุมพร้อมอุปกรณ์ (Admin เพิ่มห้องได้)
+   - รองรับตำแหน่งบริหาร/วิชาการ (`job_title`) และโครงสร้างหน่วยงานมหาวิทยาลัย 6 หน่วยงาน (`PRES`, `FENG`, `FSCI`, `REG`, `FIN`, `OIT`)
+   - Admin สร้าง/แก้ไขบุคลากรและคณะ/หน่วยงาน, ป้องกัน Admin ลดสิทธิ์หรือปิดบัญชีตัวเอง
+2. **ระบบสารบรรณอิเล็กทรอนิกส์มหาวิทยาลัย (University Saraban & Multi-step Endorsement)**
+   - ออกเลขรับ-ส่งปี พ.ศ. อัตโนมัติแบบ atomic (`รับ-2569-0001`, `ส่ง-2569-0001`, `ภายใน-2569-0001`) ผ่านฟังก์ชัน PostgreSQL `next_document_number()` และเลขที่หนังสือราชการ (`อว 6601.xx/xxxx`)
+   - รองรับชั้นความเร็ว 4 ระดับ (`ปกติ`, `ด่วน`, `ด่วนมาก`, `ด่วนที่สุด`) และชั้นความลับ 3 ระดับ (`ปกติ`, `ลับ`, `ลับมาก`)
+   - แนบไฟล์ PDF/รูปภาพจริง (`POST /api/v1/files/upload` ตรวจ magic bytes สูงสุด 10 MB) และเปิดอ่าน PDF/รูปภาพในหน้าเว็บได้ทันที (Inline File Viewer)
+   - เสนอเกษียณหนังสือและลงนามตามลำดับขั้น (`document_endorsements`): หัวหน้าภาควิชา → คณบดี พร้อมปุ่ม **เสนอเพื่อโปรดพิจารณา** (`ENDORSED`), **อนุมัติ / ลงนาม** (`APPROVED` → ปิดเรื่อง `COMPLETED`), **ส่งกลับแก้ไข** (`RETURNED` → `DRAFT`), และ **ไม่อนุมัติ** (`REJECTED`) บังคับลำดับขั้นไม่ให้ข้ามลำดับ (`409 Conflict`)
+3. **ระบบยื่นใบลาและอนุมัติออนไลน์ (University Leave Requests)**
+   - รองรับประเภทการลาตามระเบียบมหาวิทยาลัยไทย 4 ประเภท: ลาป่วย (`SICK`, 60 วัน, แนบใบรับรองแพทย์), ลากิจส่วนตัว (`PERSONAL`, 45 วัน), ลาพักผ่อนประจำปี (`ANNUAL`, 10 วัน), ลาไปราชการ / ฝึกอบรม / สัมมนา (`OFFICIAL`, 30 วัน, แนบหนังสือเชิญ/อนุมัติ)
+   - คำนวณวันลาคงเหลือต่อประเภท, ตรวจวันลาซ้อน (`409 Conflict`), แนบไฟล์ PDF/รูปภาพและเปิดดูแนบได้จากตารางใบลา
+   - ผู้บังคับบัญชา (หัวหน้าภาค/คณบดี) หรือ Admin กดอนุมัติ/ปฏิเสธพร้อมความเห็น (ป้องกันอนุมัติใบลาตัวเองและจำกัดขอบเขตคณะ/ทีม)
+4. **ระบบจองห้องประชุมและห้องสัมมนา (University Room Bookings)**
+   - ห้องประชุมตัวอย่าง 3 ห้อง (`ENG-301`, `SCI-202`, `PRES-501`) พร้อมรายการโสตทัศนูปกรณ์ (Admin เพิ่ม/แก้ไขห้องได้)
    - ป้องกันจองเวลาซ้อนทับ 2 ชั้น: Application check + PostgreSQL `btree_gist` Exclusion Constraint (`409 Conflict`)
-5. **Audit Log & Modern SaaS Dashboard**
-   - บันทึกกิจกรรมสำคัญทั้งหมด (`AUTH_*`, `USER_*`, `DEPARTMENT_*`, `DOC_*`, `LEAVE_*`, `ROOM_*`, `BOOKING_*`) พร้อมชื่อผู้ทำรายการและกรองรหัสผ่าน/โทเค็นออกอัตโนมัติ
-   - หน้าเว็บสไตล์ Modern SaaS Dashboard (Sidebar พับเก็บได้, Responsive Mobile Drawer, `IBM Plex Sans Thai`, Lucide Icons, KPI Cards, Search/Filter, Modal/Drawer Forms, Skeleton, Empty States, Toast Notifications) พร้อม URL Routing จริง (กด F5 ข้อมูลไม่หาย)
+5. **Audit Log & Modern SaaS Dashboard (`UniOffice`)**
+   - บันทึกกิจกรรมสำคัญทั้งหมด (`AUTH_*`, `USER_*`, `DEPARTMENT_*`, `FILE_UPLOADED`, `DOC_*`, `LEAVE_*`, `ROOM_*`, `BOOKING_*`) พร้อมกรองรหัสผ่าน/โทเค็นออกอัตโนมัติ
+   - Dashboard แสดง KPI แบบเรียลไทม์รวมรายการ **รอเกษียณ / ลงนาม** (`pending_endorsements_count`), Sidebar พับเก็บได้, Responsive Mobile Drawer, `IBM Plex Sans Thai`, Lucide Icons, Modal/Drawer Forms และ Inline PDF Viewer
 
 ---
 
@@ -33,15 +37,16 @@
 
 ---
 
-## บัญชีทดสอบ (Demo Accounts)
+## บัญชีทดสอบ (Demo Accounts — มหาวิทยาลัย)
 
-สร้างอัตโนมัติแบบ idempotent ผ่าน `python -m app.db_seed` (รันอัตโนมัติเมื่อสตาร์ต Docker Compose) พร้อมข้อมูลตัวอย่างสำหรับพรีเซนต์ทันที (เอกสาร 3 ฉบับ, ใบลา 2 ใบ — อนุมัติแล้ว 1 และรออนุมัติ 1, การจองห้องประชุม 2 รายการ, และ Audit Logs):
+สร้างอัตโนมัติแบบ idempotent ผ่าน `python -m app.db_seed` (รันอัตโนมัติเมื่อสตาร์ต Docker Compose) พร้อมไฟล์ PDF ตัวอย่าง 3 ไฟล์ และข้อมูลพรีเซนต์ครบทุกโมดูล (หนังสือราชการ พ.ศ. 3 ฉบับรวมบันทึกข้อความที่รอคณบดีลงนามต่อจากหัวหน้าภาค, ใบลา 3 รายการพร้อมไฟล์แนบ, การจองห้องประชุม 2 รายการ, และ Audit Logs):
 
-| สิทธิ์ (Role) | อีเมล (Email) | รหัสผ่าน (Password) | แผนก | สิทธิ์การใช้งานหลัก |
+| สิทธิ์ (Role) | ชื่อ-สกุล / ตำแหน่ง | อีเมล (Email) | รหัสผ่าน (Password) | สังกัด |
 | --- | --- | --- | --- | --- |
-| **`ADMIN`** | `admin@eoffice.local` | `Admin1234!` | `IT` | จัดการผู้ใช้/แผนก/ห้องประชุม, อนุมัติใบลาทั้งหมด, ดู Audit Log |
-| **`MANAGER`** | `manager@eoffice.local` | `Manager1234!` | `ENG` | ดูสมาชิกในแผนก, อนุมัติ/ปฏิเสธใบลาของทีม (`ENG`), จัดการเอกสารและห้องประชุม |
-| **`STAFF`** | `staff@eoffice.local` | `Staff1234!` | `ENG` | สร้าง/รับทราบเอกสาร, ยื่นและยกเลิกใบลาของตัวเอง, จองห้องประชุม |
+| **`ADMIN`** | นายธนากร วัฒนากูล (ผู้ดูแลระบบสารสนเทศ) | `admin@eoffice.local` | `Admin1234!` | `OIT` สำนักวิทยบริการและเทคโนโลยีสารสนเทศ |
+| **`MANAGER`** | ผศ.ดร.สมชาย ใจดี (หัวหน้าภาควิชาวิศวกรรมคอมพิวเตอร์) | `manager@eoffice.local` | `Manager1234!` | `FENG` คณะวิศวกรรมศาสตร์ |
+| **`MANAGER`** | รศ.ดร.วิภาดา สุขเจริญ (คณบดีคณะวิศวกรรมศาสตร์) | `dean@eoffice.local` | `Dean1234!` | `FENG` คณะวิศวกรรมศาสตร์ |
+| **`STAFF`** | อ.กิตติพงษ์ รัตนโชติ (อาจารย์ประจำภาควิชาวิศวกรรมคอมพิวเตอร์) | `staff@eoffice.local` | `Staff1234!` | `FENG` คณะวิศวกรรมศาสตร์ |
 
 ---
 
@@ -58,10 +63,10 @@
    *(หรือรันแบบ background: `docker compose up -d --build`)*
 3. เปิดเบราว์เซอร์ไปที่ `http://localhost:3080` แล้วเข้าสู่ระบบด้วยบัญชีทดสอบด้านบน
 
-หากต้องการล้างฐานข้อมูลและสร้างข้อมูลตั้งต้นใหม่ตั้งแต่ต้น:
+หากต้องการล้างฐานข้อมูลและสร้างข้อมูลตั้งต้นมหาวิทยาลัยใหม่ตั้งแต่ต้น:
 ```bash
 docker compose down -v
-docker compose up --build
+docker compose up -d --build
 ```
 
 ---
@@ -72,7 +77,7 @@ docker compose up --build
 ```bash
 docker compose up -d db
 ```
-*(สำหรับ Supabase Cloud: ตั้งค่า `DATABASE_URL` ใน `.env` ชี้ไปยัง PostgreSQL URI ของ Supabase แล้วรันไฟล์ `supabase/migrations/001_initial_schema.sql` และ `supabase/seed.sql`)*
+*(สำหรับ Supabase Cloud: ตั้งค่า `DATABASE_URL` ใน `.env` ชี้ไปยัง PostgreSQL URI ของ Supabase แล้วรันไฟล์ `supabase/migrations/001_initial_schema.sql`, `supabase/migrations/002_university_eoffice.sql` และ `supabase/seed.sql`)*
 
 ### 2. รัน FastAPI Backend
 ```bash
@@ -105,7 +110,8 @@ npm run dev
 | **Health & Dashboard** | `GET /health`, `GET /dashboard/summary` |
 | **Auth** | `POST /auth/register`, `POST /auth/login`, `POST /auth/refresh`, `POST /auth/logout`, `GET /auth/me` |
 | **Users & Departments** | `GET /users/directory`, `GET/POST /users`, `GET/PATCH /users/{user_id}`, `GET/POST /departments` |
-| **Documents** | `GET/POST /documents`, `GET/PATCH /documents/{doc_id}`, `POST /documents/{doc_id}/send`, `POST /documents/{doc_id}/recipients/action`, `POST /documents/{doc_id}/status` |
+| **Files (Attachments)** | `POST /files/upload` (PDF/PNG/JPG ≤ 10 MB), `GET /files/{stored_name}` |
+| **Documents & Endorsements** | `GET/POST /documents`, `GET/PATCH /documents/{doc_id}`, `POST /documents/{doc_id}/send`, `POST /documents/{doc_id}/recipients/action`, `POST /documents/{doc_id}/endorsements/{step_id}/action`, `POST /documents/{doc_id}/status` |
 | **Leave Requests** | `GET /leaves/types`, `GET /leaves/balances`, `GET/POST /leaves`, `POST /leaves/{leave_id}/decision`, `POST /leaves/{leave_id}/cancel` |
 | **Meeting Rooms & Bookings** | `GET/POST /rooms`, `PATCH /rooms/{room_id}`, `GET/POST /bookings`, `POST /bookings/{booking_id}/cancel` |
 | **Audit Logs** | `GET /audit-logs` (`ADMIN` เท่านั้น, รองรับ `action`, `entity_type`, `actor_id`, `limit`, `offset`) |
